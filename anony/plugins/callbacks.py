@@ -4,6 +4,7 @@
 
 
 import re
+from contextlib import suppress
 
 from pyrogram import errors, filters, types
 
@@ -31,10 +32,8 @@ async def _controls(_, query: types.CallbackQuery):
         try:
             return await query.answer(query.lang["not_playing"], show_alert=True)
         except errors.QueryIdInvalid:
-            try:
+            with suppress(Exception):
                 await query.message.delete()
-            except Exception:
-                pass
             return
 
     if action == "status":
@@ -85,13 +84,11 @@ async def _controls(_, query: types.CallbackQuery):
         m_id = queue.get_current(chat_id).message_id
         anon.cancel_autoplay(chat_id)
         queue.force_add(chat_id, media, remove=pos)
-        try:
+        with suppress(Exception):
             await app.delete_messages(
                 chat_id=chat_id, message_ids=[m_id, media.message_id], revoke=True
             )
             media.message_id = None
-        except Exception:
-            pass
 
         msg = await app.send_message(chat_id=chat_id, text=query.lang["play_next"])
         if not media.file_path:
@@ -182,6 +179,5 @@ async def _settings_cb(_, query: types.CallbackQuery):
             _admin,
             _delete,
             _language,
-            chat_id,
         )
     )

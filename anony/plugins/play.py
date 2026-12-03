@@ -3,8 +3,6 @@
 # This file is part of AnonXMusic
 
 
-from pathlib import Path
-
 from pyrogram import filters, types
 
 from anony import anon, app, config, db, lang, queue, tg, yt
@@ -12,13 +10,15 @@ from anony.helpers import buttons, utils
 from anony.helpers._play import checkUB
 
 
-def playlist_to_queue(chat_id: int, tracks: list) -> str:
-    text = "<blockquote expandable>"
-    for track in tracks:
-        pos = queue.add(chat_id, track)
-        text += f"<b>{pos}.</b> {track.title}\n"
-    text = text[:1948] + "</blockquote>"
-    return text
+async def queue_playlist(chat_id: int, tracks: list, _lang: dict) -> None:
+    if not tracks:
+        return
+    lines = "".join(f"<b>{queue.add(chat_id, t)}.</b> {t.title}\n" for t in tracks)
+    body = f"<blockquote expandable>{lines[:1925]}</blockquote>"
+    await app.send_message(
+        chat_id=chat_id,
+        text=_lang["playlist_queued"].format(len(tracks)) + body,
+    )
 
 @app.on_message(
     filters.command(["play", "playforce", "vplay", "vplayforce"])
@@ -58,8 +58,7 @@ async def play_hndlr(
             if not tracks:
                 return await sent.edit_text(m.lang["playlist_error"])
 
-            file = tracks[0]
-            tracks.remove(file)
+            file = tracks.pop(0)
             file.message_id = sent.id
         else:
             file = await yt.search(url, sent.id, video=video)
@@ -108,35 +107,15 @@ async def play_hndlr(
                     m.chat.id, file.id, m.lang["play_now"]
                 ),
             )
-            if tracks:
-                added = playlist_to_queue(m.chat.id, tracks)
-                await app.send_message(
-                    chat_id=m.chat.id,
-                    text=m.lang["playlist_queued"].format(len(tracks)) + added,
-                )
+            await queue_playlist(m.chat.id, tracks, m.lang)
             return
 
     if not file.file_path:
-        exts = ("mp4",) if video else ("webm", "m4a", "opus")
-        cached = next(
-            (
-                f"downloads/{file.id}.{ext}"
-                for ext in exts
-                if Path(f"downloads/{file.id}.{ext}").exists()
-            ),
-            None,
-        )
-        if cached:
+        if cached := yt.cached_path(file.id, video):
             file.file_path = cached
         else:
             await sent.edit_text(m.lang["play_downloading"])
             file.file_path = await yt.download(file.id, video=video)
 
     await anon.play_media(chat_id=m.chat.id, message=sent, media=file)
-    if not tracks:
-        return
-    added = playlist_to_queue(m.chat.id, tracks)
-    await app.send_message(
-        chat_id=m.chat.id,
-        text=m.lang["playlist_queued"].format(len(tracks)) + added,
-    )
+    await queue_playlist(m.chat.id, tracks, m.lang)

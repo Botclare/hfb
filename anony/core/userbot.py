@@ -8,7 +8,7 @@ from pyrogram import Client
 from anony import config, logger
 
 
-class Userbot(Client):
+class Userbot:
     def __init__(self):
         """
         Initializes the userbot with multiple clients.
@@ -32,34 +32,28 @@ class Userbot(Client):
                 ),
             )
 
-    async def boot_client(self, num: int, ub: Client):
+    async def boot_client(self, num: int, client: Client):
         """
         Boot a client and perform initial setup.
         Args:
             num (int): The client number to boot (1, 2, or 3).
-            ub (Client): The userbot client instance.
+            client (Client): The userbot client instance.
         Raises:
             SystemExit: If the client fails to send a message in the log group.
         """
-        clients = {
-            1: self.one,
-            2: self.two,
-            3: self.three,
-        }
-        client = clients[num]
         await client.start()
         try:
             await client.send_message(config.LOGGER_ID, "Assistant Started")
         except Exception:
             raise SystemExit(f"Assistant {num} failed to send message in log group.")
 
-        client.id = ub.me.id
-        client.name = ub.me.first_name
-        client.username = ub.me.username
-        client.mention = ub.me.mention
+        client.id = client.me.id
+        client.name = client.me.first_name
+        client.username = client.me.username
+        client.mention = client.me.mention
         self.clients.append(client)
         try:
-            await ub.join_chat("fallenx")
+            await client.join_chat("fallenx")
         except Exception:
             pass
         logger.info(f"Assistant {num} started as @{client.username}")
@@ -68,21 +62,18 @@ class Userbot(Client):
         """
         Asynchronously starts the assistants.
         """
-        if config.SESSION1:
-            await self.boot_client(1, self.one)
-        if config.SESSION2:
-            await self.boot_client(2, self.two)
-        if config.SESSION3:
-            await self.boot_client(3, self.three)
+        for num, session, client in (
+            (1, config.SESSION1, self.one),
+            (2, config.SESSION2, self.two),
+            (3, config.SESSION3, self.three),
+        ):
+            if session:
+                await self.boot_client(num, client)
 
     async def exit(self):
         """
         Asynchronously stops the assistants.
         """
-        if config.SESSION1:
-            await self.one.stop()
-        if config.SESSION2:
-            await self.two.stop()
-        if config.SESSION3:
-            await self.three.stop()
+        for client in self.clients:
+            await client.stop()
         logger.info("Assistants stopped.")

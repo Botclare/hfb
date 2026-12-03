@@ -49,9 +49,8 @@ rel_hist = {}
 @app.on_message(filters.command(["admincache", "reload"]) & filters.group & ~app.bl_users)
 @lang.language()
 async def _admincache(_, m: types.Message):
-    if m.from_user.id in rel_hist:
-        if time.time() < rel_hist[m.from_user.id]:
-            return await m.reply_text(m.lang["admin_cache_wait"])
+    if time.time() < rel_hist.get(m.from_user.id, 0):
+        return await m.reply_text(m.lang["admin_cache_wait"])
 
     rel_hist[m.from_user.id] = time.time() + 600
     sent = await m.reply_text(m.lang["admin_cache_reloading"])

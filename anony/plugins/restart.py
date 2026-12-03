@@ -6,7 +6,7 @@
 import os
 import sys
 import shutil
-import asyncio
+from contextlib import suppress
 
 from pyrogram import filters, types
 
@@ -30,17 +30,12 @@ async def _logs(_, m: types.Message):
 @app.on_message(filters.command(["logger"]) & app.sudoers)
 @lang.language()
 async def _logger(_, m: types.Message):
-    if len(m.command) < 2:
-        return await m.reply_text(m.lang["logger_usage"].format(m.command[0]))
-    if m.command[1] not in ("on", "off"):
+    if len(m.command) < 2 or m.command[1] not in ("on", "off"):
         return await m.reply_text(m.lang["logger_usage"].format(m.command[0]))
 
-    if m.command[1] == "on":
-        await db.set_logger(True)
-        await m.reply_text(m.lang["logger_on"])
-    else:
-        await db.set_logger(False)
-        await m.reply_text(m.lang["logger_off"])
+    enable = m.command[1] == "on"
+    await db.set_logger(enable)
+    await m.reply_text(m.lang["logger_on" if enable else "logger_off"])
 
 
 @app.on_message(filters.command(["restart"]) & app.sudoers)
@@ -52,10 +47,9 @@ async def _restart(_, m: types.Message):
         shutil.rmtree(directory, ignore_errors=True)
 
     await sent.edit_text(m.lang["restarted"])
-    task = asyncio.create_task(stop())
-    await task
+    await stop()
 
-    try: os.remove("log.txt")
-    except Exception: pass
+    with suppress(OSError):
+        os.remove("log.txt")
 
     os.execl(sys.executable, sys.executable, "-m", "anony")

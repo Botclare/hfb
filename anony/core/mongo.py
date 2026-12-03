@@ -348,10 +348,7 @@ class MongoDB:
 
         for user in users:
             _id = user.get("_id")
-            if isinstance(_id, int):
-                user_id = _id
-            else:
-                user_id = int(user.get("user_id"))
+            user_id = _id if isinstance(_id, int) else int(user.get("user_id"))
 
             if user_id in seen_users:
                 continue
@@ -365,10 +362,7 @@ class MongoDB:
 
         async for chat in self.chatsdb.find():
             _id = chat.get("_id")
-            if isinstance(_id, int):
-                chat_id = _id
-            else:
-                chat_id = int(chat.get("chat_id"))
+            chat_id = _id if isinstance(_id, int) else int(chat.get("chat_id"))
 
             if chat_id in seen_chats:
                 continue

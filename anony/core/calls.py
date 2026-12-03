@@ -55,10 +55,8 @@ class TgCall(PyTgCalls):
         await db.remove_call(chat_id)
         await db.set_loop(chat_id, 0)
 
-        try:
+        with suppress(Exception):
             await client.leave_call(chat_id, close=False)
-        except Exception:
-            pass
 
 
     async def play_media(
@@ -168,6 +166,16 @@ class TgCall(PyTgCalls):
         await self.play_media(chat_id, msg, media)
 
 
+    async def _delete_msg(self, chat_id: int, media: Media | Track | None) -> None:
+        if media and media.message_id:
+            with suppress(Exception):
+                await app.delete_messages(
+                    chat_id=chat_id,
+                    message_ids=media.message_id,
+                    revoke=True,
+                )
+                media.message_id = 0
+
     async def autoplay_next(self, chat_id: int, last_media: Media | Track) -> None:
         if not isinstance(last_media, Track):
             return await self.stop(chat_id)
@@ -186,20 +194,19 @@ class TgCall(PyTgCalls):
                 last_media.id, queue.get_history(chat_id), video=last_media.video
             )
 
-            for track in candidates[:3]:
-                if (
+            async def _aborted() -> bool:
+                return (
                     not await db.get_call(chat_id)
                     or not await db.get_autoplay(chat_id)
-                    or queue.get_current(chat_id)
-                ):
+                    or bool(queue.get_current(chat_id))
+                )
+
+            for track in candidates[:3]:
+                if await _aborted():
                     break
                 track.user = _lang["autoplay_user"]
                 track.file_path = await yt.download(track.id, video=track.video)
-                if (
-                    not await db.get_call(chat_id)
-                    or not await db.get_autoplay(chat_id)
-                    or queue.get_current(chat_id)
-                ):
+                if await _aborted():
                     break
                 if track.file_path:
                     queue.add(chat_id, track)
@@ -207,14 +214,7 @@ class TgCall(PyTgCalls):
                     break
 
             if not chosen and (queued := queue.get_current(chat_id)) and queued.time == 0:
-                with suppress(Exception):
-                    if queued.message_id:
-                        await app.delete_messages(
-                            chat_id=chat_id,
-                            message_ids=queued.message_id,
-                            revoke=True,
-                        )
-                        queued.message_id = 0
+                await self._delete_msg(chat_id, queued)
                 if not queued.file_path:
                     queued.file_path = await yt.download(queued.id, video=queued.video)
                 if not await db.get_call(chat_id):
@@ -240,8 +240,6 @@ class TgCall(PyTgCalls):
                     await msg.delete()
             raise
         except Exception:
-            if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
-                self.autoplay_tasks.pop(chat_id, None)
             return await self.stop(chat_id)
         finally:
             if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
@@ -277,14 +275,7 @@ class TgCall(PyTgCalls):
         autoplay = await db.get_autoplay(chat_id)
         last_media = queue.get_current(chat_id)
         media = queue.get_next(chat_id)
-        with suppress(Exception):
-            if media.message_id:
-                await app.delete_messages(
-                    chat_id=chat_id,
-                    message_ids=media.message_id,
-                    revoke=True,
-                )
-                media.message_id = 0
+        await self._delete_msg(chat_id, media)
 
         if not media:
             if (

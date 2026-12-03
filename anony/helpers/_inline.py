@@ -25,13 +25,9 @@ class Inline:
         remove: bool = False,
     ) -> types.InlineKeyboardMarkup:
         keyboard = []
-        if status:
+        if label := status or timer:
             keyboard.append(
-                [self.ikb(text=status, callback_data=f"controls status {chat_id}")]
-            )
-        elif timer:
-            keyboard.append(
-                [self.ikb(text=timer, callback_data=f"controls status {chat_id}")]
+                [self.ikb(text=label, callback_data=f"controls status {chat_id}")]
             )
 
         if not remove:
@@ -104,7 +100,7 @@ class Inline:
         )
 
     def settings_markup(
-        self, lang: dict, admin_only: bool, cmd_delete: bool, language: str, chat_id: int
+        self, lang: dict, admin_only: bool, cmd_delete: bool, language: str
     ) -> types.InlineKeyboardMarkup:
         return self.ikm(
             [

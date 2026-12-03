@@ -47,9 +47,11 @@ class YouTube:
 
     def get_cookies(self):
         if not self.checked:
-            for file in os.listdir(self.cookie_dir):
-                if file.endswith(".txt"):
-                    self.cookies.append(f"{self.cookie_dir}/{file}")
+            self.cookies = [
+                f"{self.cookie_dir}/{file}"
+                for file in os.listdir(self.cookie_dir)
+                if file.endswith(".txt")
+            ]
             self.checked = True
         if not self.cookies:
             if not self.warned:
@@ -163,17 +165,17 @@ class YouTube:
             )
         return tracks
 
+    def cached_path(self, video_id: str, video: bool = False) -> str | None:
+        exts = ("mp4",) if video else ("webm", "m4a", "opus")
+        return next(
+            (p for ext in exts if Path(p := f"downloads/{video_id}.{ext}").exists()),
+            None,
+        )
+
     async def download(self, video_id: str, video: bool = False) -> str | None:
+        if cached := self.cached_path(video_id, video):
+            return cached
         url = self.base + video_id
-        if video:
-            filename = f"downloads/{video_id}.mp4"
-            if Path(filename).exists():
-                return filename
-        else:
-            for ext in ("webm", "m4a", "opus"):
-                filename = f"downloads/{video_id}.{ext}"
-                if Path(filename).exists():
-                    return filename
 
         cookie = self.get_cookies()
         base_opts = {

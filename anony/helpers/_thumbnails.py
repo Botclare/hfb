@@ -4,6 +4,7 @@
 
 
 import os
+from contextlib import suppress
 import aiohttp
 from PIL import (Image, ImageDraw, ImageEnhance,
                  ImageFilter, ImageFont, ImageOps)
@@ -69,8 +70,8 @@ class Thumbnail:
             draw.text((1185, 650), song.duration, font=self.font1, fill=self.fill)
 
             image.save(output)
-            try: os.remove(temp)
-            except Exception: pass
+            with suppress(OSError):
+                os.remove(temp)
             return output
         except Exception:
             return config.DEFAULT_THUMB
