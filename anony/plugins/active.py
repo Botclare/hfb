@@ -3,7 +3,7 @@
 # This file is part of AnonXMusic
 
 
-import os
+import io
 
 from pyrogram import filters, types
 
@@ -32,12 +32,8 @@ async def _activevc(_, m: types.Message):
     if len(text) < 4000:
         return await sent.edit_text(m.lang["vc_list"] + text)
 
-    with open("activevc.txt", "w") as f:
-        f.write(text)
-    await sent.edit_media(
-        media=types.InputMediaDocument(
-            media="activevc.txt",
-            caption=m.lang["vc_list"],
+    with io.BytesIO(text.encode()) as f:
+        f.name = "activevc.txt"
+        await sent.edit_media(
+            media=types.InputMediaDocument(media=f, caption=m.lang["vc_list"])
         )
-    )
-    os.remove("activevc.txt")

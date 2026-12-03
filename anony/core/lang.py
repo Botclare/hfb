@@ -87,10 +87,7 @@ class Language:
                     logger.info(f"Chat {chat.id} is blacklisted, leaving...")
                     return await chat.leave()
 
-                lang_code = await db.get_lang(chat.id)
-                lang_dict = self.languages.get(lang_code, self.languages["en"])
-
-                setattr(fallen, "lang", lang_dict)
+                setattr(fallen, "lang", await self.get_lang(chat.id))
                 try:
                     return await func(*args, **kwargs)
                 except (errors.FloodWait, errors.SlowmodeWait):

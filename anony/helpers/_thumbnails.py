@@ -18,6 +18,7 @@ class Thumbnail:
         self.rect = (914, 514)
         self.fill = (255, 255, 255)
         self.mask = Image.new("L", self.rect, 0)
+        ImageDraw.Draw(self.mask).rounded_rectangle((0, 0, *self.rect), radius=15, fill=255)
         self.font1 = ImageFont.truetype("anony/helpers/Raleway-Bold.ttf", 30)
         self.font2 = ImageFont.truetype("anony/helpers/Inter-Light.ttf", 30)
         self.session: aiohttp.ClientSession | None = None
@@ -49,11 +50,6 @@ class Thumbnail:
             _rect = ImageOps.fit(
                 thumb, self.rect,
                 method=Image.LANCZOS, centering=(0.5, 0.5),
-            )
-            ImageDraw.Draw(self.mask).rounded_rectangle(
-                (0, 0, self.rect[0], self.rect[1]),
-                radius=15,
-                fill=255,
             )
             _rect.putalpha(self.mask)
             image.paste(_rect, (183, 30), _rect)

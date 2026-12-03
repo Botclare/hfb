@@ -28,12 +28,10 @@ def admin_check(func):
             return await func(_, update, *args, **kwargs)
 
         user_id = update.from_user.id
-        admins = await db.get_admins(chat.id)
-
         if user_id in app.sudoers:
             return await func(_, update, *args, **kwargs)
 
-        if user_id not in admins:
+        if user_id not in await db.get_admins(chat.id):
             return await reply(update.lang["user_no_perms"])
 
         return await func(_, update, *args, **kwargs)

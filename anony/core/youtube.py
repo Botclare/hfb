@@ -76,10 +76,10 @@ class YouTube:
         logger.info(f"Cookies saved in {self.cookie_dir}.")
 
     def valid(self, url: str) -> bool:
-        return bool(re.match(self.regex, url))
+        return bool(self.regex.match(url))
 
     def invalid(self, url: str) -> bool:
-        return bool(re.match(self.iregex, url))
+        return bool(self.iregex.match(url))
 
     async def search(self, query: str, m_id: int, video: bool = False) -> Track | None:
         try:

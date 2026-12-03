@@ -38,7 +38,7 @@ class Queue:
         self.history.pop(chat_id, None)
 
     def add(self, chat_id: int, item: MediaItem) -> int:
-        """Add an item to the queue and return its position (1-based)."""
+        """Add an item to the queue and return its 0-based index."""
         self.queues[chat_id].append(item)
         return len(self.queues[chat_id]) - 1
 
@@ -90,4 +90,4 @@ class Queue:
 
     def clear(self, chat_id: int) -> None:
         """Clear the entire queue."""
-        self.queues[chat_id].clear()
+        self.queues.pop(chat_id, None)

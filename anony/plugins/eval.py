@@ -63,7 +63,7 @@ async def eval_handler(_, message: types.Message):
         except Exception as e:
             tb = traceback.extract_tb(e.__traceback__)
             snippet_tb = next(
-                (i for i, f in enumerate(tb) if f.filename == "<string>"), -1
+                (i for i, f in enumerate(tb) if f.filename == "<meval>"), -1
             )
             formatted_tb = format_exception(
                 e, tb[snippet_tb:] if snippet_tb != -1 else tb
