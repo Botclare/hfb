@@ -3,7 +3,7 @@
 # This file is part of AnonXMusic
 
 
-from collections import defaultdict, deque
+from collections import OrderedDict, defaultdict, deque
 from typing import Union
 
 from ._dataclass import Media, Track
@@ -14,16 +14,28 @@ MediaItem = Union[Media, Track]
 class Queue:
     def __init__(self):
         self.queues: dict[int, deque[MediaItem]] = defaultdict(deque)
-        self.history: dict[int, deque[str]] = defaultdict(lambda: deque(maxlen=25))
+        self.history: OrderedDict[int, deque[str]] = OrderedDict()
 
     def add_history(self, chat_id: int, item_id: str) -> None:
         """Record a played track ID in the chat's recent history."""
-        if item_id and item_id not in self.history[chat_id]:
+        if not item_id:
+            return
+        if chat_id in self.history:
+            self.history.move_to_end(chat_id)
+        else:
+            if len(self.history) >= 2000:
+                self.history.popitem(last=False)
+            self.history[chat_id] = deque(maxlen=25)
+        if item_id not in self.history[chat_id]:
             self.history[chat_id].append(item_id)
 
     def get_history(self, chat_id: int) -> set[str]:
         """Return recently played track IDs for this chat."""
-        return set(self.history[chat_id])
+        return set(self.history.get(chat_id, ()))
+
+    def clear_history(self, chat_id: int) -> None:
+        """Remove recent history cache for a chat."""
+        self.history.pop(chat_id, None)
 
     def add(self, chat_id: int, item: MediaItem) -> int:
         """Add an item to the queue and return its position (1-based)."""

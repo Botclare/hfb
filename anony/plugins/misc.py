@@ -41,19 +41,16 @@ async def auto_leave():
 
 
 async def track_time():
-    try:
-        while True:
-            await asyncio.sleep(1)
-            for chat_id in list(db.active_calls):
-                if not await db.playing(chat_id):
-                    continue
+    while True:
+        await asyncio.sleep(1)
+        for chat_id in list(db.active_calls):
+            if not await db.playing(chat_id):
+                continue
 
-                media = queue.get_current(chat_id)
-                if not media:
-                    continue
-                media.time += 1
-    except asyncio.CancelledError:
-        raise
+            media = queue.get_current(chat_id)
+            if not media:
+                continue
+            media.time += 1
 
 
 async def update_timer(length=10, sleep=12):

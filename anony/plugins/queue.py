@@ -17,7 +17,7 @@ async def _queue_func(_, m: types.Message):
 
     _reply = await m.reply_text(m.lang["queue_fetching"])
     _queue = queue.get_queue(m.chat.id)
-    _media = _queue[0]
+    _media = _queue.pop(0)
     _thumb = (
         await thumb.generate(_media)
         if isinstance(_media, Track)
@@ -29,17 +29,13 @@ async def _queue_func(_, m: types.Message):
         _media.duration,
         _media.user,
     )
-    _queue.pop(0)
 
     if _queue:
-        _text += "<blockquote expandable>"
-        for i, media in enumerate(_queue, start=1):
-            if i == 15:
-                break
-            _text += m.lang["queue_item"].format(
-                i + 1, media.title, media.duration
-            )
-        _text += "</blockquote>"
+        items = "".join(
+            m.lang["queue_item"].format(i, media.title, media.duration)
+            for i, media in enumerate(_queue[:14], start=2)
+        )
+        _text += f"<blockquote expandable>{items}</blockquote>"
 
     _playing = await db.playing(m.chat.id)
     _buttons = buttons.queue_markup(
@@ -47,7 +43,7 @@ async def _queue_func(_, m: types.Message):
             m.lang["playing"] if _playing else m.lang["paused"],
             _playing,
         )
-    if thumb:
+    if _thumb:
         await _reply.edit_media(
             media=types.InputMediaPhoto(
                 media=_thumb,

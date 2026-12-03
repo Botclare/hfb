@@ -100,10 +100,7 @@ class Language:
                     errors.MessageIdInvalid, errors.MessageNotModified,
                 ):
                     return
-                except (
-                    errors.Forbidden, errors.exceptions.Forbidden,
-                    errors.ChatWriteForbidden, errors.exceptions.ChatWriteForbidden,
-                ):
+                except (errors.Forbidden, errors.ChatWriteForbidden):
                     return
 
             return wrapper

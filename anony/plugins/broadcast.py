@@ -5,6 +5,7 @@
 
 import os
 import asyncio
+from contextlib import suppress
 
 from pyrogram import errors, filters, types
 
@@ -64,7 +65,7 @@ async def _broadcast(_, message: types.Message):
             document="errors.txt",
             caption=text,
         )
-        try: os.remove("errors.txt")
-        except Exception: pass
+        with suppress(OSError):
+            os.remove("errors.txt")
 
     await sent.edit_text(text)

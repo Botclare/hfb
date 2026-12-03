@@ -3,7 +3,6 @@
 # This file is part of AnonXMusic
 
 
-import os
 import platform
 import sys
 
@@ -23,7 +22,6 @@ async def _stats(_, m: types.Message):
         caption=m.lang["stats_fetching"],
     )
 
-    pid = os.getpid()
     _utext = m.lang["stats_user"].format(
         app.name,
         len(userbot.clients),
@@ -35,7 +33,7 @@ async def _stats(_, m: types.Message):
         len(await db.get_users()),
     )
     if m.from_user.id in app.sudoers:
-        process = psutil.Process(pid)
+        process = psutil.Process()
         storage = psutil.disk_usage("/")
         _utext += m.lang["stats_sudo"].format(
             len(all_modules),

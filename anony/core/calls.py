@@ -3,6 +3,9 @@
 # This file is part of AnonXMusic
 
 
+import asyncio
+from contextlib import suppress
+
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError,
                       TransportParseException)
@@ -20,7 +23,13 @@ from anony.helpers import Media, Track, buttons
 class TgCall(PyTgCalls):
     def __init__(self):
         self.clients = []
-        self.autoplay_tasks = set()
+        self.autoplay_tasks: dict[int, asyncio.Task] = {}
+        self.autoplay_retries: dict[int, int] = {}
+
+    def cancel_autoplay(self, chat_id: int) -> None:
+        task = self.autoplay_tasks.pop(chat_id, None)
+        if task and task is not asyncio.current_task() and not task.done():
+            task.cancel()
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
@@ -39,15 +48,15 @@ class TgCall(PyTgCalls):
             await self.stop(chat_id)
 
     async def stop(self, chat_id: int) -> None:
+        self.cancel_autoplay(chat_id)
+        self.autoplay_retries.pop(chat_id, None)
         client = await db.get_assistant(chat_id)
         queue.clear(chat_id)
         await db.remove_call(chat_id)
         await db.set_loop(chat_id, 0)
 
-        try:
+        with suppress(Exception):
             await client.leave_call(chat_id, close=False)
-        except Exception:
-            pass
 
 
     async def play_media(
@@ -57,6 +66,10 @@ class TgCall(PyTgCalls):
         media: Media | Track,
         seek_time: int = 0,
     ) -> None:
+        if not seek_time:
+            self.cancel_autoplay(chat_id)
+            if isinstance(media, Track):
+                queue.add_history(chat_id, media.id)
         client = await db.get_assistant(chat_id)
         _lang = await lang.get_lang(chat_id)
         _thumb = (
@@ -89,9 +102,8 @@ class TgCall(PyTgCalls):
             )
             if not seek_time:
                 media.time = 1
+                self.autoplay_retries.pop(chat_id, None)
                 await db.add_call(chat_id)
-                if isinstance(media, Track):
-                    queue.add_history(chat_id, media.id)
                 text = _lang["play_media"].format(
                     media.url,
                     media.title,
@@ -154,13 +166,24 @@ class TgCall(PyTgCalls):
         await self.play_media(chat_id, msg, media)
 
 
+    async def _delete_msg(self, chat_id: int, media: Media | Track | None) -> None:
+        if media and media.message_id:
+            with suppress(Exception):
+                await app.delete_messages(
+                    chat_id=chat_id,
+                    message_ids=media.message_id,
+                    revoke=True,
+                )
+                media.message_id = 0
+
     async def autoplay_next(self, chat_id: int, last_media: Media | Track) -> None:
         if not isinstance(last_media, Track):
             return await self.stop(chat_id)
-        if chat_id in self.autoplay_tasks:
+        if (task := self.autoplay_tasks.get(chat_id)) and task is not asyncio.current_task() and not task.done():
             return
+        if chat_id not in self.autoplay_tasks and (cur := asyncio.current_task()):
+            self.autoplay_tasks[chat_id] = cur
 
-        self.autoplay_tasks.add(chat_id)
         msg = None
         chosen = None
 
@@ -171,60 +194,70 @@ class TgCall(PyTgCalls):
                 last_media.id, queue.get_history(chat_id), video=last_media.video
             )
 
+            async def _aborted() -> bool:
+                return (
+                    not await db.get_call(chat_id)
+                    or not await db.get_autoplay(chat_id)
+                    or bool(queue.get_current(chat_id))
+                )
+
             for track in candidates[:3]:
-                if not await db.get_call(chat_id) or queue.get_current(chat_id):
+                if await _aborted():
                     break
                 track.user = _lang["autoplay_user"]
                 track.file_path = await yt.download(track.id, video=track.video)
-                if not await db.get_call(chat_id) or queue.get_current(chat_id):
+                if await _aborted():
                     break
                 if track.file_path:
                     queue.add(chat_id, track)
                     chosen = track
                     break
+
+            if not chosen and (queued := queue.get_current(chat_id)) and queued.time == 0:
+                await self._delete_msg(chat_id, queued)
+                if not queued.file_path:
+                    queued.file_path = await yt.download(queued.id, video=queued.video)
+                if not await db.get_call(chat_id):
+                    with suppress(Exception):
+                        await msg.delete()
+                    return
+                if not queued.file_path:
+                    if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
+                        self.autoplay_tasks.pop(chat_id, None)
+                    if queue.get_next(chat_id, check=True):
+                        await self.play_next(chat_id)
+                    else:
+                        await self.stop(chat_id)
+                    with suppress(Exception):
+                        await msg.edit_text(
+                            _lang["error_no_file"].format(config.SUPPORT_CHAT)
+                        )
+                    return
+                chosen = queued
+        except asyncio.CancelledError:
+            if msg:
+                with suppress(Exception):
+                    await msg.delete()
+            raise
         except Exception:
             return await self.stop(chat_id)
         finally:
-            self.autoplay_tasks.discard(chat_id)
+            if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
+                self.autoplay_tasks.pop(chat_id, None)
 
         if not await db.get_call(chat_id):
-            try:
-                await msg.delete()
-            except Exception:
-                pass
+            if msg:
+                with suppress(Exception):
+                    await msg.delete()
             return
 
-        if not chosen and (queued := queue.get_current(chat_id)):
-            try:
-                if queued.message_id:
-                    await app.delete_messages(
-                        chat_id=chat_id,
-                        message_ids=queued.message_id,
-                        revoke=True,
-                    )
-                    queued.message_id = 0
-            except Exception:
-                pass
-            if not queued.file_path:
-                queued.file_path = await yt.download(queued.id, video=queued.video)
-            if not await db.get_call(chat_id):
-                try:
-                    await msg.delete()
-                except Exception:
-                    pass
-                return
-            if not queued.file_path:
-                await self.play_next(chat_id)
-                return await msg.edit_text(
-                    _lang["error_no_file"].format(config.SUPPORT_CHAT)
-                )
-            chosen = queued
-
         if not chosen:
-            try:
-                await msg.edit_text(_lang["autoplay_not_found"])
-            except Exception:
-                pass
+            if msg:
+                with suppress(Exception):
+                    if await db.get_autoplay(chat_id):
+                        await msg.edit_text(_lang["autoplay_not_found"])
+                    else:
+                        await msg.delete()
             return await self.stop(chat_id)
 
         chosen.message_id = msg.id
@@ -232,29 +265,32 @@ class TgCall(PyTgCalls):
 
 
     async def play_next(self, chat_id: int) -> None:
-        if chat_id in self.autoplay_tasks:
+        if (task := self.autoplay_tasks.get(chat_id)) and not task.done():
             return
 
         if loop := await db.get_loop(chat_id):
             await db.set_loop(chat_id, loop - 1)
             return await self.replay(chat_id)
 
+        autoplay = await db.get_autoplay(chat_id)
         last_media = queue.get_current(chat_id)
         media = queue.get_next(chat_id)
-        try:
-            if media.message_id:
-                await app.delete_messages(
-                    chat_id=chat_id,
-                    message_ids=media.message_id,
-                    revoke=True,
-                )
-                media.message_id = 0
-        except Exception:
-            pass
+        await self._delete_msg(chat_id, media)
 
         if not media:
-            if last_media and await db.get_call(chat_id) and await db.get_autoplay(chat_id):
-                return await self.autoplay_next(chat_id, last_media)
+            if (
+                isinstance(last_media, Track)
+                and await db.get_call(chat_id)
+                and autoplay
+            ):
+                retries = self.autoplay_retries.get(chat_id, 0) if last_media.time == 0 else 0
+                if retries < 2:
+                    self.autoplay_retries[chat_id] = retries + (1 if last_media.time == 0 else 0)
+                    task = asyncio.create_task(self.autoplay_next(chat_id, last_media))
+                    self.autoplay_tasks[chat_id] = task
+                    with suppress(asyncio.CancelledError):
+                        await task
+                    return
             return await self.stop(chat_id)
 
         _lang = await lang.get_lang(chat_id)
@@ -289,6 +325,9 @@ class TgCall(PyTgCalls):
                     types.ChatUpdate.Status.CLOSED_VOICE_CHAT,
                 ]:
                     await self.stop(update.chat_id)
+                    if update.status != types.ChatUpdate.Status.CLOSED_VOICE_CHAT:
+                        queue.clear_history(update.chat_id)
+                        db.autoplay.pop(update.chat_id, None)
 
 
     async def boot(self) -> None:
