@@ -90,6 +90,7 @@ async def play_hndlr(
 
     file.user = mention
     if force:
+        anon.cancel_autoplay(m.chat.id)
         queue.force_add(m.chat.id, file)
     else:
         position = queue.add(m.chat.id, file)
@@ -97,7 +98,7 @@ async def play_hndlr(
         if position != 0 or await db.get_call(m.chat.id):
             await sent.edit_text(
                 m.lang["play_queued"].format(
-                    position,
+                    position or 1,
                     file.url,
                     file.title,
                     file.duration,
@@ -116,9 +117,17 @@ async def play_hndlr(
             return
 
     if not file.file_path:
-        fname = f"downloads/{file.id}.{'mp4' if video else 'webm'}"
-        if Path(fname).exists():
-            file.file_path = fname
+        exts = ("mp4",) if video else ("webm", "m4a", "opus")
+        cached = next(
+            (
+                f"downloads/{file.id}.{ext}"
+                for ext in exts
+                if Path(f"downloads/{file.id}.{ext}").exists()
+            ),
+            None,
+        )
+        if cached:
+            file.file_path = cached
         else:
             await sent.edit_text(m.lang["play_downloading"])
             file.file_path = await yt.download(file.id, video=video)

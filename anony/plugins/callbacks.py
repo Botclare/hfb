@@ -83,6 +83,7 @@ async def _controls(_, query: types.CallbackQuery):
             return await query.edit_message_text(query.lang["play_expired"])
 
         m_id = queue.get_current(chat_id).message_id
+        anon.cancel_autoplay(chat_id)
         queue.force_add(chat_id, media, remove=pos)
         try:
             await app.delete_messages(

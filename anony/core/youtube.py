@@ -143,7 +143,7 @@ class YouTube:
             except ValueError:
                 continue
 
-            if not 0 < duration_sec <= config.DURATION_LIMIT:
+            if not min(30, config.DURATION_LIMIT) <= duration_sec <= config.DURATION_LIMIT:
                 continue
 
             thumbs = data.get("thumbnails") or [{}]
@@ -165,11 +165,15 @@ class YouTube:
 
     async def download(self, video_id: str, video: bool = False) -> str | None:
         url = self.base + video_id
-        ext = "mp4" if video else "webm"
-        filename = f"downloads/{video_id}.{ext}"
-
-        if Path(filename).exists():
-            return filename
+        if video:
+            filename = f"downloads/{video_id}.mp4"
+            if Path(filename).exists():
+                return filename
+        else:
+            for ext in ("webm", "m4a", "opus"):
+                filename = f"downloads/{video_id}.{ext}"
+                if Path(filename).exists():
+                    return filename
 
         cookie = self.get_cookies()
         base_opts = {
@@ -179,6 +183,7 @@ class YouTube:
             "geo_bypass": True,
             "no_warnings": True,
             "overwrites": False,
+            "socket_timeout": 15,
             "logger": DummyLogger(),
             "nocheckcertificate": True,
             "cookiefile": cookie,
@@ -194,18 +199,27 @@ class YouTube:
         else:
             ydl_opts = {
                 **base_opts,
-                "format": "bestaudio[ext=webm][acodec=opus]",
+                "format": "bestaudio[ext=webm][acodec=opus]/bestaudio",
             }
 
         def _download():
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 try:
-                    ydl.download([url])
+                    info = ydl.extract_info(url, download=True)
+                    if not info:
+                        return None
+                    path = Path(ydl.prepare_filename(info))
+                    if video:
+                        path = path.with_suffix(".mp4")
+                    return str(path) if path.exists() else None
                 except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError):
                     return None
                 except Exception as ex:
                     logger.warning("Download failed: %s", ex)
                     return None
-            return filename
 
-        return await asyncio.to_thread(_download)
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(_download), timeout=60)
+        except TimeoutError:
+            logger.warning("Download timed out for %s", video_id)
+            return None

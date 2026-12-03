@@ -3,6 +3,7 @@
 # This file is part of AnonXMusic
 
 
+from collections import OrderedDict
 from random import randint
 from time import time
 
@@ -22,7 +23,7 @@ class MongoDB:
         self.admin_list = {}
         self.active_calls = {}
         self.admin_play = []
-        self.autoplay = {}
+        self.autoplay: OrderedDict[int, bool] = OrderedDict()
         self.blacklisted = []
         self.cmd_delete = []
         self.loop = {}
@@ -199,6 +200,7 @@ class MongoDB:
             await self.chatsdb.insert_one({"_id": chat_id})
 
     async def rm_chat(self, chat_id: int) -> None:
+        self.autoplay.pop(chat_id, None)
         if await self.is_chat(chat_id):
             self.chats.remove(chat_id)
             await self.chatsdb.delete_one({"_id": chat_id})
@@ -210,13 +212,20 @@ class MongoDB:
 
     # AUTOPLAY METHODS
     async def get_autoplay(self, chat_id: int) -> bool:
-        if chat_id not in self.autoplay:
-            doc = await self.chatsdb.find_one({"_id": chat_id})
-            self.autoplay[chat_id] = bool(doc and doc.get("autoplay"))
+        if chat_id in self.autoplay:
+            self.autoplay.move_to_end(chat_id)
+            return self.autoplay[chat_id]
+        doc = await self.chatsdb.find_one({"_id": chat_id})
+        if len(self.autoplay) >= 2000:
+            self.autoplay.popitem(last=False)
+        self.autoplay[chat_id] = bool(doc and doc.get("autoplay"))
         return self.autoplay[chat_id]
 
     async def set_autoplay(self, chat_id: int, enable: bool = False) -> None:
+        if chat_id not in self.autoplay and len(self.autoplay) >= 2000:
+            self.autoplay.popitem(last=False)
         self.autoplay[chat_id] = enable
+        self.autoplay.move_to_end(chat_id)
         await self.chatsdb.update_one(
             {"_id": chat_id},
             {"$set": {"autoplay": enable}},
