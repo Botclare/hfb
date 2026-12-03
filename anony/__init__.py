@@ -71,6 +71,18 @@ async def stop() -> None:
         except asyncio.exceptions.CancelledError:
             pass
 
+    # leave every voice chat first, else assistants stay stuck in VC after restart
+    try:
+        await asyncio.wait_for(
+            asyncio.gather(
+                *(anon.stop(chat_id) for chat_id in list(db.active_calls)),
+                return_exceptions=True,
+            ),
+            timeout=15,
+        )
+    except TimeoutError:
+        logger.warning("Timed out leaving voice chats.")
+
     await app.exit()
     await userbot.exit()
     await db.close()
