@@ -110,7 +110,8 @@ class TgCall(PyTgCalls):
                     media.duration,
                     media.user,
                 )
-                keyboard = buttons.controls(chat_id)
+                autoplay = None if config.THUMB_GEN else await db.get_autoplay(chat_id)
+                keyboard = buttons.controls(chat_id, autoplay=autoplay, _lang=_lang)
                 try:
                     if _thumb:
                         await message.edit_media(
