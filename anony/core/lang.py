@@ -19,6 +19,7 @@ lang_codes = {
     "fr": "Français",
     "hi": "हिन्दी",
     "ja": "日本語",
+    "ko": "한국어",
     "my": "မြန်မာဘာသာ",
     "pa": "ਪੰਜਾਬੀ",
     "pt": "Português",
@@ -49,11 +50,11 @@ class Language:
 
     async def get_lang(self, chat_id: int) -> dict:
         lang_code = await db.get_lang(chat_id)
-        return self.languages[lang_code]
+        return self.languages.get(lang_code, self.languages["en"])
 
     def get_languages(self) -> dict:
         files = {f.stem for f in self.lang_dir.glob("*.json")}
-        return {code: self.lang_codes[code] for code in sorted(files)}
+        return {code: self.lang_codes.get(code, code) for code in sorted(files)}
 
     def language(self):
         def decorator(func):
@@ -83,7 +84,7 @@ class Language:
                     return await chat.leave()
 
                 lang_code = await db.get_lang(chat.id)
-                lang_dict = self.languages[lang_code]
+                lang_dict = self.languages.get(lang_code, self.languages["en"])
 
                 setattr(fallen, "lang", lang_dict)
                 try:
