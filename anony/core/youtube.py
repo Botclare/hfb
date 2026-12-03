@@ -36,6 +36,7 @@ class YouTube:
         self.checked = False
         self.cookie_dir = "anony/cookies"
         self.warned = False
+        self.downloads: dict[str, asyncio.Task] = {}
         self.regex = re.compile(
             r"(https?://)?(www\.|m\.|music\.)?"
             r"(youtube\.com/(watch\?v=|shorts/|playlist\?list=)|youtu\.be/)"
@@ -298,8 +299,12 @@ class YouTube:
                     logger.warning("Download failed: %s", ex)
                     return None
 
+        key = f"{video_id}_{video}"
+        if not (task := self.downloads.get(key)):
+            task = self.downloads[key] = asyncio.create_task(asyncio.to_thread(_download))
+            task.add_done_callback(lambda _: self.downloads.pop(key, None))
         try:
-            return await asyncio.wait_for(asyncio.to_thread(_download), timeout=60)
+            return await asyncio.wait_for(asyncio.shield(task), timeout=60)
         except TimeoutError:
             logger.warning("Download timed out for %s", video_id)
             return None
