@@ -15,8 +15,11 @@ async def _queue_func(_, m: types.Message):
     if not await db.get_call(m.chat.id):
         return await m.reply_text(m.lang["not_playing"])
 
-    _reply = await m.reply_text(m.lang["queue_fetching"])
     _queue = queue.get_queue(m.chat.id)
+    if not _queue:
+        return await m.reply_text(m.lang["not_playing"])
+
+    _reply = await m.reply_text(m.lang["queue_fetching"])
     _media = _queue.pop(0)
     _thumb = (
         await thumb.generate(_media)

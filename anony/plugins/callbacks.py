@@ -39,20 +39,26 @@ async def _controls(_, query: types.CallbackQuery):
     if action == "status":
         return await query.answer()
 
+    if action == "pause" and not await db.playing(chat_id):
+        return await query.answer(query.lang["play_already_paused"], show_alert=True)
+    if action == "resume" and await db.playing(chat_id):
+        return await query.answer(query.lang["play_not_paused"], show_alert=True)
+    if action == "replay" and not (media := queue.get_current(chat_id)):
+        return await query.answer(query.lang["not_playing"], show_alert=True)
+    if action == "force":
+        pos, media = queue.check_item(chat_id, args[3])
+        if not media or pos == -1:
+            await query.answer()
+            return await query.edit_message_text(query.lang["play_expired"])
+
     try:
         await query.answer(query.lang["processing"], show_alert=True)
     except errors.QueryIdInvalid:
-        try:
+        with suppress(Exception):
             await query.message.delete()
-        except Exception:
-            pass
         return
 
     if action == "pause":
-        if not await db.playing(chat_id):
-            return await query.answer(
-                query.lang["play_already_paused"], show_alert=True
-            )
         await anon.pause(chat_id)
         if qaction:
             return await query.edit_message_reply_markup(
@@ -62,8 +68,6 @@ async def _controls(_, query: types.CallbackQuery):
         reply = query.lang["play_paused"].format(user)
 
     elif action == "resume":
-        if await db.playing(chat_id):
-            return await query.answer(query.lang["play_not_paused"], show_alert=True)
         await anon.resume(chat_id)
         if qaction:
             return await query.edit_message_reply_markup(
@@ -77,18 +81,17 @@ async def _controls(_, query: types.CallbackQuery):
         reply = query.lang["play_skipped"].format(user)
 
     elif action == "force":
-        pos, media = queue.check_item(chat_id, args[3])
-        if not media or pos == -1:
-            return await query.edit_message_text(query.lang["play_expired"])
-
-        m_id = queue.get_current(chat_id).message_id
+        current = queue.get_current(chat_id)
         anon.cancel_autoplay(chat_id)
         queue.force_add(chat_id, media, remove=pos)
-        with suppress(Exception):
-            await app.delete_messages(
-                chat_id=chat_id, message_ids=[m_id, media.message_id], revoke=True
-            )
-            media.message_id = None
+        if msg_ids := [
+            mid for mid in (current.message_id if current else None, media.message_id) if mid
+        ]:
+            with suppress(Exception):
+                await app.delete_messages(
+                    chat_id=chat_id, message_ids=msg_ids, revoke=True
+                )
+                media.message_id = None
 
         msg = await app.send_message(chat_id=chat_id, text=query.lang["play_next"])
         if not media.file_path:
@@ -97,7 +100,6 @@ async def _controls(_, query: types.CallbackQuery):
         return await anon.play_media(chat_id, msg, media)
 
     elif action == "replay":
-        media = queue.get_current(chat_id)
         media.user = user
         await anon.replay(chat_id)
         status = query.lang["replayed"]
@@ -113,18 +115,19 @@ async def _controls(_, query: types.CallbackQuery):
             await query.message.reply_text(reply, quote=False)
             await query.message.delete()
         else:
+            src = query.message.caption or query.message.text
             mtext = re.sub(
                 r"\n\n<blockquote>.*?</blockquote>",
                 "",
-                query.message.caption.html or query.message.text.html,
+                src.html if src else "",
                 flags=re.DOTALL,
             )
             keyboard = buttons.controls(
                 chat_id, status=status if action != "resume" else None
             )
-        await query.edit_message_text(
-            f"{mtext}\n\n<blockquote>{reply}</blockquote>", reply_markup=keyboard
-        )
+            await query.edit_message_text(
+                f"{mtext}\n\n<blockquote>{reply}</blockquote>", reply_markup=keyboard
+            )
     except Exception:
         pass
 

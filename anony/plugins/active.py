@@ -20,11 +20,14 @@ async def _activevc(_, m: types.Message):
         return await m.reply_text(m.lang["vc_count"].format(len(db.active_calls)))
 
     sent = await m.reply_text(m.lang["vc_fetching"])
-    text = ""
+    active = [(chat, p) for chat in db.active_calls if (p := queue.get_current(chat))]
+    if not active:
+        return await sent.edit_text(m.lang["vc_empty"])
 
-    for i, chat in enumerate(db.active_calls):
-        playing = queue.get_current(chat)
-        text += f"\n{i+1}. <code>{chat}</code>\n    ➜ {playing.title[:25]}"
+    text = "".join(
+        f"\n{i}. <code>{chat}</code>\n    ➜ {playing.title[:25]}"
+        for i, (chat, playing) in enumerate(active, start=1)
+    )
 
     if len(text) < 4000:
         return await sent.edit_text(m.lang["vc_list"] + text)

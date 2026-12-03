@@ -123,7 +123,7 @@ class Inline:
                         text=lang["language"] + " ➜",
                         callback_data="settings",
                     ),
-                    self.ikb(text=lang_codes[language], callback_data="language"),
+                    self.ikb(text=lang_codes.get(language, language), callback_data="language"),
                 ],
             ]
         )
