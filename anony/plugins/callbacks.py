@@ -8,7 +8,7 @@ from contextlib import suppress
 
 from pyrogram import errors, filters, types
 
-from anony import anon, app, db, lang, queue, tg, yt
+from anony import anon, app, config, db, lang, queue, tg, yt
 from anony.helpers import admin_check, buttons, can_manage_vc
 
 
@@ -38,6 +38,20 @@ async def _controls(_, query: types.CallbackQuery):
 
     if action == "status":
         return await query.answer()
+
+    if action == "autoplay":
+        enable = not await db.get_autoplay(chat_id)
+        await db.set_autoplay(chat_id, enable)
+        if not enable:
+            anon.cancel_autoplay(chat_id)
+        ap_label = query.lang.get("autoplay_user", "Autoplay")
+        with suppress(errors.QueryIdInvalid):
+            await query.answer(f"{ap_label}: {'ON' if enable else 'OFF'}")
+        status = None if await db.playing(chat_id) else query.lang["paused"]
+        keyboard = buttons.controls(chat_id, status=status, autoplay=enable, _lang=query.lang)
+        with suppress(Exception):
+            await query.edit_message_reply_markup(reply_markup=keyboard)
+        return
 
     if action == "pause" and not await db.playing(chat_id):
         return await query.answer(query.lang["play_already_paused"], show_alert=True)
@@ -122,9 +136,8 @@ async def _controls(_, query: types.CallbackQuery):
                 src.html if src else "",
                 flags=re.DOTALL,
             )
-            keyboard = buttons.controls(
-                chat_id, status=status if action != "resume" else None
-            )
+            autoplay = None if config.THUMB_GEN else await db.get_autoplay(chat_id)
+            keyboard = buttons.controls(chat_id, status=status if action != "resume" else None, autoplay=autoplay, _lang=query.lang)
             await query.edit_message_text(
                 f"{mtext}\n\n<blockquote>{reply}</blockquote>", reply_markup=keyboard
             )
