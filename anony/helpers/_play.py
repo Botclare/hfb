@@ -69,6 +69,8 @@ def checkUB(play):
                                 f"@{client.username}" if client.username else None,
                             )
                         )
+                    if member.status == enums.ChatMemberStatus.BANNED:
+                        raise errors.UserNotParticipant  # unbanned, not a member yet: join below
             except errors.ChatAdminRequired:
                 return await m.reply_text(m.lang["admin_required"])
             except errors.UserNotParticipant:

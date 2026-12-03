@@ -108,6 +108,8 @@ class YouTube:
         try:
             plist = await Playlist.get(url)
             for data in plist["videos"][:limit]:
+                if not data.get("duration"):
+                    continue
                 track = Track(
                     id=data.get("id"),
                     channel_name=data.get("channel", {}).get("name", ""),
@@ -266,7 +268,6 @@ class YouTube:
             "overwrites": False,
             "socket_timeout": 15,
             "logger": DummyLogger(),
-            "nocheckcertificate": True,
             "cookiefile": cookie,
             "remote_components": ["ejs:github"],
         }

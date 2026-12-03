@@ -83,7 +83,7 @@ class MongoDB:
     async def get_admins(self, chat_id: int, reload: bool = False) -> list[int]:
         from anony.helpers._admins import reload_admins
 
-        if chat_id not in self.admin_list or reload:
+        if reload or not self.admin_list.get(chat_id):
             self.admin_list[chat_id] = await reload_admins(chat_id)
         return self.admin_list[chat_id]
 

@@ -22,8 +22,11 @@ async def _help(_, m: types.Message):
 @app.on_message(filters.command(["start"]))
 @lang.language()
 async def start(_, message: types.Message):
-    if message.from_user.id in app.bl_users and message.from_user.id not in db.notified:
-        return await message.reply_text(message.lang["bl_user_notify"])
+    if (uid := message.from_user.id) in app.bl_users:
+        if uid not in db.notified:
+            db.notified.append(uid)
+            await message.reply_text(message.lang["bl_user_notify"])
+        return
 
     if len(message.command) > 1 and message.command[1] == "help":
         return await _help(_, message)

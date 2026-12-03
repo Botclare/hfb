@@ -241,6 +241,10 @@ class TgCall(PyTgCalls):
                     await msg.delete()
             raise
         except Exception:
+            logger.exception(f"Autoplay failed in {chat_id}")
+            if msg:
+                with suppress(Exception):
+                    await msg.delete()
             return await self.stop(chat_id)
         finally:
             if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
