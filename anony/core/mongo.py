@@ -22,6 +22,7 @@ class MongoDB:
         self.admin_list = {}
         self.active_calls = {}
         self.admin_play = []
+        self.autoplay = {}
         self.blacklisted = []
         self.cmd_delete = []
         self.loop = {}
@@ -206,6 +207,21 @@ class MongoDB:
         if not self.chats:
             self.chats.extend([chat["_id"] async for chat in self.chatsdb.find()])
         return self.chats
+
+    # AUTOPLAY METHODS
+    async def get_autoplay(self, chat_id: int) -> bool:
+        if chat_id not in self.autoplay:
+            doc = await self.chatsdb.find_one({"_id": chat_id})
+            self.autoplay[chat_id] = bool(doc and doc.get("autoplay"))
+        return self.autoplay[chat_id]
+
+    async def set_autoplay(self, chat_id: int, enable: bool = False) -> None:
+        self.autoplay[chat_id] = enable
+        await self.chatsdb.update_one(
+            {"_id": chat_id},
+            {"$set": {"autoplay": enable}},
+            upsert=True,
+        )
 
     # COMMAND DELETE
     async def get_cmd_delete(self, chat_id: int) -> bool:
