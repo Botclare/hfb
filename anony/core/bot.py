@@ -51,5 +51,8 @@ class Bot(pyrogram.Client):
         """
         Asynchronously stops the bot.
         """
-        await super().stop()
+        try:
+            await super().stop()
+        except Exception as ex:
+            logger.warning("Bot stop error: %s", ex)
         logger.info("Bot stopped.")

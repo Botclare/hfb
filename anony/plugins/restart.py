@@ -3,6 +3,7 @@
 # This file is part of AnonXMusic
 
 
+import asyncio
 import os
 import sys
 import shutil
@@ -10,7 +11,7 @@ from contextlib import suppress
 
 from pyrogram import filters, types
 
-from anony import app, db, lang, stop
+from anony import app, db, lang, logger, stop
 
 
 @app.on_message(filters.command(["logs"]) & app.sudoers)
@@ -38,18 +39,28 @@ async def _logger(_, m: types.Message):
     await m.reply_text(m.lang["logger_on" if enable else "logger_off"])
 
 
+_restart_task: asyncio.Task | None = None
+
+
+async def _do_restart() -> None:
+    try:
+        await stop()
+    except Exception as ex:
+        logger.warning("Restart stop error: %s", ex)
+    for directory in ["cache", "downloads"]:
+        shutil.rmtree(directory, ignore_errors=True)
+    with suppress(OSError):
+        os.remove("log.txt")
+    os.execl(sys.executable, sys.executable, "-m", "anony")
+
+
 @app.on_message(filters.command(["restart"]) & app.sudoers)
 @lang.language()
 async def _restart(_, m: types.Message):
+    global _restart_task
+    if _restart_task and not _restart_task.done():
+        return
+
     sent = await m.reply_text(m.lang["restarting"])
-
-    for directory in ["cache", "downloads"]:
-        shutil.rmtree(directory, ignore_errors=True)
-
     await sent.edit_text(m.lang["restarted"])
-    await stop()
-
-    with suppress(OSError):
-        os.remove("log.txt")
-
-    os.execl(sys.executable, sys.executable, "-m", "anony")
+    _restart_task = asyncio.create_task(_do_restart())

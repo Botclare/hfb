@@ -75,5 +75,8 @@ class Userbot:
         Asynchronously stops the assistants.
         """
         for client in self.clients:
-            await client.stop()
+            try:
+                await client.stop()
+            except Exception as ex:
+                logger.warning("Assistant stop error: %s", ex)
         logger.info("Assistants stopped.")

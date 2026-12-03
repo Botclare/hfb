@@ -22,10 +22,10 @@ class MongoDB:
 
         self.admin_list = {}
         self.active_calls = {}
-        self.admin_play = []
+        self.admin_play = set()
         self.autoplay: OrderedDict[int, bool] = OrderedDict()
         self.blacklisted = []
-        self.cmd_delete = []
+        self.cmd_delete = set()
         self.loop = {}
         self.notified = []
         self.cache = self.db.cache
@@ -152,7 +152,7 @@ class MongoDB:
             num = await self.set_assistant(chat_id)
             self.assistant[chat_id] = num
 
-        return {1: userbot.one, 2: userbot.two, 3: userbot.three}.get(num)
+        return userbot.clients[num - 1]
 
     # BLACKLIST METHODS
     async def add_blacklist(self, chat_id: int) -> None:
@@ -237,14 +237,14 @@ class MongoDB:
         if chat_id not in self.cmd_delete:
             doc = await self.chatsdb.find_one({"_id": chat_id})
             if doc and doc.get("cmd_delete"):
-                self.cmd_delete.append(chat_id)
+                self.cmd_delete.add(chat_id)
         return chat_id in self.cmd_delete
 
     async def set_cmd_delete(self, chat_id: int, delete: bool = False) -> None:
         if delete:
-            self.cmd_delete.append(chat_id)
+            self.cmd_delete.add(chat_id)
         else:
-            self.cmd_delete.remove(chat_id)
+            self.cmd_delete.discard(chat_id)
         await self.chatsdb.update_one(
             {"_id": chat_id},
             {"$set": {"cmd_delete": delete}},
@@ -289,14 +289,14 @@ class MongoDB:
         if chat_id not in self.admin_play:
             doc = await self.chatsdb.find_one({"_id": chat_id})
             if doc and doc.get("admin_play"):
-                self.admin_play.append(chat_id)
+                self.admin_play.add(chat_id)
         return chat_id in self.admin_play
 
     async def set_play_mode(self, chat_id: int, remove: bool = False) -> None:
-        if remove and chat_id in self.admin_play:
-            self.admin_play.remove(chat_id)
+        if remove:
+            self.admin_play.discard(chat_id)
         else:
-            self.admin_play.append(chat_id)
+            self.admin_play.add(chat_id)
         await self.chatsdb.update_one(
             {"_id": chat_id},
             {"$set": {"admin_play": not remove}},
