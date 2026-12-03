@@ -11,7 +11,9 @@ import asyncio
 import aiohttp
 from pathlib import Path
 
-from py_yt import Playlist, Recommendations, VideosSearch
+from py_yt import Playlist, VideosSearch
+from py_yt.core.componenthandler import get_value
+from py_yt.core.recommendations import RelatedVideosCore
 
 from anony import config, logger
 from anony.helpers import Track, utils
@@ -122,22 +124,97 @@ class YouTube:
             pass
         return tracks
 
+    @staticmethod
+    def _parse_lockups(source: dict | None) -> list[dict]:
+        raw = (
+            get_value(
+                source,
+                [
+                    "contents",
+                    "twoColumnWatchNextResults",
+                    "secondaryResults",
+                    "secondaryResults",
+                    "results",
+                ],
+            )
+            or get_value(
+                source,
+                [
+                    "contents",
+                    "singleColumnWatchNextResults",
+                    "results",
+                    "results",
+                    "contents",
+                ],
+            )
+            or []
+        )
+        lockups = []
+        for el in raw:
+            if not isinstance(el, dict):
+                continue
+            if lvm := el.get("lockupViewModel"):
+                lockups.append(lvm)
+            elif isinstance(sec := get_value(el, ["itemSectionRenderer", "contents"]), list):
+                lockups.extend(
+                    n["lockupViewModel"]
+                    for n in sec
+                    if isinstance(n, dict) and n.get("lockupViewModel")
+                )
+
+        items = []
+        for lvm in lockups:
+            if not isinstance(lvm, dict) or lvm.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
+                continue
+            meta = get_value(lvm, ["metadata", "lockupMetadataViewModel"])
+            rows = get_value(meta, ["metadata", "contentMetadataViewModel", "metadataRows"]) or []
+            overlays = get_value(lvm, ["contentImage", "thumbnailViewModel", "overlays"]) or []
+            duration = next(
+                (
+                    text
+                    for ov in overlays
+                    for b in (get_value(ov, ["thumbnailBottomOverlayViewModel", "badges"]) or [])
+                    if (text := get_value(b, ["thumbnailBadgeViewModel", "text"]))
+                ),
+                None,
+            )
+            items.append(
+                {
+                    "type": "video",
+                    "id": lvm.get("contentId"),
+                    "title": get_value(meta, ["title", "content"]),
+                    "duration": duration,
+                    "thumbnails": get_value(
+                        lvm, ["contentImage", "thumbnailViewModel", "image", "sources"]
+                    )
+                    or [{}],
+                    "channel": {"name": get_value(rows, [0, "metadataParts", 0, "text", "content"])},
+                    "viewCount": {"short": get_value(rows, [1, "metadataParts", 0, "text", "content"])},
+                }
+            )
+        return items
+
     async def related(
         self, video_id: str, exclude: set[str], video: bool = False
     ) -> list[Track]:
         try:
-            results = await Recommendations.get_related(self.base + video_id, limit=20)
+            core = RelatedVideosCore(self.base + video_id, limit=20)
+            results = await core.next()
         except Exception:
             return []
 
+        seen = {video_id, *exclude}
         tracks = []
-        for data in results.get("result", []):
-            if data.get("type") != "video":
+        entries = (results or {}).get("result") or self._parse_lockups(
+            getattr(core, "responseSource", None)
+        )
+        for data in entries:
+            if not isinstance(data, dict) or data.get("type") != "video":
                 continue
 
             vid = data.get("id")
             duration = data.get("duration")
-            if not vid or not duration or vid == video_id or vid in exclude:
+            if not vid or not duration or vid in seen:
                 continue
 
             try:
@@ -148,12 +225,13 @@ class YouTube:
             if not min(30, config.DURATION_LIMIT) <= duration_sec <= config.DURATION_LIMIT:
                 continue
 
+            seen.add(vid)
             thumbs = data.get("thumbnails") or [{}]
-            thumb_url = (thumbs[-1].get("url") or "").split("?")[0]
+            thumb_url = ((thumbs[-1] or {}).get("url") or "").split("?")[0]
             tracks.append(
                 Track(
                     id=vid,
-                    channel_name=(data.get("channel") or {}).get("name"),
+                    channel_name=(data.get("channel") or {}).get("name") or "",
                     duration=duration,
                     duration_sec=duration_sec,
                     title=(data.get("title") or "Unknown")[:25],
