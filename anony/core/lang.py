@@ -45,6 +45,10 @@ class Language:
         for lang_code, lang_file in lang_files.items():
             with open(lang_file, "r", encoding="utf-8") as file:
                 languages[lang_code] = json.load(file)
+        en = languages.get("en", {})
+        for lang_code in languages:
+            if lang_code != "en":
+                languages[lang_code] = {**en, **languages[lang_code]}
         logger.info(f"Loaded languages: {', '.join(languages.keys())}")
         return languages
 

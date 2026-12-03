@@ -20,6 +20,7 @@ from anony.helpers import Media, Track, buttons
 class TgCall(PyTgCalls):
     def __init__(self):
         self.clients = []
+        self.autoplay_tasks = set()
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
@@ -89,6 +90,8 @@ class TgCall(PyTgCalls):
             if not seek_time:
                 media.time = 1
                 await db.add_call(chat_id)
+                if isinstance(media, Track):
+                    queue.add_history(chat_id, media.id)
                 text = _lang["play_media"].format(
                     media.url,
                     media.title,
@@ -151,11 +154,92 @@ class TgCall(PyTgCalls):
         await self.play_media(chat_id, msg, media)
 
 
+    async def autoplay_next(self, chat_id: int, last_media: Media | Track) -> None:
+        if not isinstance(last_media, Track):
+            return await self.stop(chat_id)
+        if chat_id in self.autoplay_tasks:
+            return
+
+        self.autoplay_tasks.add(chat_id)
+        msg = None
+        chosen = None
+
+        try:
+            _lang = await lang.get_lang(chat_id)
+            msg = await app.send_message(chat_id=chat_id, text=_lang["autoplay_fetching"])
+            candidates = await yt.related(
+                last_media.id, queue.get_history(chat_id), video=last_media.video
+            )
+
+            for track in candidates[:3]:
+                if not await db.get_call(chat_id) or queue.get_current(chat_id):
+                    break
+                track.user = _lang["autoplay_user"]
+                track.file_path = await yt.download(track.id, video=track.video)
+                if not await db.get_call(chat_id) or queue.get_current(chat_id):
+                    break
+                if track.file_path:
+                    queue.add(chat_id, track)
+                    chosen = track
+                    break
+        except Exception:
+            return await self.stop(chat_id)
+        finally:
+            self.autoplay_tasks.discard(chat_id)
+
+        if not await db.get_call(chat_id):
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+            return
+
+        if not chosen and (queued := queue.get_current(chat_id)):
+            try:
+                if queued.message_id:
+                    await app.delete_messages(
+                        chat_id=chat_id,
+                        message_ids=queued.message_id,
+                        revoke=True,
+                    )
+                    queued.message_id = 0
+            except Exception:
+                pass
+            if not queued.file_path:
+                queued.file_path = await yt.download(queued.id, video=queued.video)
+            if not await db.get_call(chat_id):
+                try:
+                    await msg.delete()
+                except Exception:
+                    pass
+                return
+            if not queued.file_path:
+                await self.play_next(chat_id)
+                return await msg.edit_text(
+                    _lang["error_no_file"].format(config.SUPPORT_CHAT)
+                )
+            chosen = queued
+
+        if not chosen:
+            try:
+                await msg.edit_text(_lang["autoplay_not_found"])
+            except Exception:
+                pass
+            return await self.stop(chat_id)
+
+        chosen.message_id = msg.id
+        await self.play_media(chat_id, msg, chosen)
+
+
     async def play_next(self, chat_id: int) -> None:
+        if chat_id in self.autoplay_tasks:
+            return
+
         if loop := await db.get_loop(chat_id):
             await db.set_loop(chat_id, loop - 1)
             return await self.replay(chat_id)
 
+        last_media = queue.get_current(chat_id)
         media = queue.get_next(chat_id)
         try:
             if media.message_id:
@@ -169,6 +253,8 @@ class TgCall(PyTgCalls):
             pass
 
         if not media:
+            if last_media and await db.get_call(chat_id) and await db.get_autoplay(chat_id):
+                return await self.autoplay_next(chat_id, last_media)
             return await self.stop(chat_id)
 
         _lang = await lang.get_lang(chat_id)

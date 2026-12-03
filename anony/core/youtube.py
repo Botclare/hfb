@@ -11,9 +11,9 @@ import asyncio
 import aiohttp
 from pathlib import Path
 
-from py_yt import Playlist, VideosSearch
+from py_yt import Playlist, Recommendations, VideosSearch
 
-from anony import logger
+from anony import config, logger
 from anony.helpers import Track, utils
 
 
@@ -118,6 +118,49 @@ class YouTube:
                 tracks.append(track)
         except Exception:
             pass
+        return tracks
+
+    async def related(
+        self, video_id: str, exclude: set[str], video: bool = False
+    ) -> list[Track]:
+        try:
+            results = await Recommendations.get_related(self.base + video_id, limit=20)
+        except Exception:
+            return []
+
+        tracks = []
+        for data in results.get("result", []):
+            if data.get("type") != "video":
+                continue
+
+            vid = data.get("id")
+            duration = data.get("duration")
+            if not vid or not duration or vid == video_id or vid in exclude:
+                continue
+
+            try:
+                duration_sec = utils.to_seconds(duration)
+            except ValueError:
+                continue
+
+            if not 0 < duration_sec <= config.DURATION_LIMIT:
+                continue
+
+            thumbs = data.get("thumbnails") or [{}]
+            thumb_url = (thumbs[-1].get("url") or "").split("?")[0]
+            tracks.append(
+                Track(
+                    id=vid,
+                    channel_name=(data.get("channel") or {}).get("name"),
+                    duration=duration,
+                    duration_sec=duration_sec,
+                    title=(data.get("title") or "Unknown")[:25],
+                    thumbnail=thumb_url,
+                    url=data.get("link") or (self.base + vid),
+                    view_count=(data.get("viewCount") or {}).get("short"),
+                    video=video,
+                )
+            )
         return tracks
 
     async def download(self, video_id: str, video: bool = False) -> str | None:

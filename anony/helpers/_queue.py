@@ -14,6 +14,16 @@ MediaItem = Union[Media, Track]
 class Queue:
     def __init__(self):
         self.queues: dict[int, deque[MediaItem]] = defaultdict(deque)
+        self.history: dict[int, deque[str]] = defaultdict(lambda: deque(maxlen=25))
+
+    def add_history(self, chat_id: int, item_id: str) -> None:
+        """Record a played track ID in the chat's recent history."""
+        if item_id and item_id not in self.history[chat_id]:
+            self.history[chat_id].append(item_id)
+
+    def get_history(self, chat_id: int) -> set[str]:
+        """Return recently played track IDs for this chat."""
+        return set(self.history[chat_id])
 
     def add(self, chat_id: int, item: MediaItem) -> int:
         """Add an item to the queue and return its position (1-based)."""
