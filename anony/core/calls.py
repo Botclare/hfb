@@ -188,6 +188,11 @@ class TgCall(PyTgCalls):
         msg = None
         chosen = None
 
+        async def _del_msg() -> None:
+            if msg:
+                with suppress(Exception):
+                    await msg.delete()
+
         try:
             _lang = await lang.get_lang(chat_id)
             msg = await app.send_message(chat_id=chat_id, text=_lang["autoplay_fetching"])
@@ -219,8 +224,7 @@ class TgCall(PyTgCalls):
                 if not queued.file_path:
                     queued.file_path = await yt.download(queued.id, video=queued.video)
                 if not await db.get_call(chat_id):
-                    with suppress(Exception):
-                        await msg.delete()
+                    await _del_msg()
                     return
                 if not queued.file_path:
                     if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
@@ -236,24 +240,18 @@ class TgCall(PyTgCalls):
                     return
                 chosen = queued
         except asyncio.CancelledError:
-            if msg:
-                with suppress(Exception):
-                    await msg.delete()
+            await _del_msg()
             raise
         except Exception:
             logger.exception(f"Autoplay failed in {chat_id}")
-            if msg:
-                with suppress(Exception):
-                    await msg.delete()
+            await _del_msg()
             return await self.stop(chat_id)
         finally:
             if self.autoplay_tasks.get(chat_id) is asyncio.current_task():
                 self.autoplay_tasks.pop(chat_id, None)
 
         if not await db.get_call(chat_id):
-            if msg:
-                with suppress(Exception):
-                    await msg.delete()
+            await _del_msg()
             return
 
         if not chosen:
@@ -262,7 +260,7 @@ class TgCall(PyTgCalls):
                     if await db.get_autoplay(chat_id):
                         await msg.edit_text(_lang["autoplay_not_found"])
                     else:
-                        await msg.delete()
+                        await _del_msg()
             return await self.stop(chat_id)
 
         chosen.message_id = msg.id
