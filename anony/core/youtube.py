@@ -92,16 +92,17 @@ class YouTube:
             return None
         if results and results["result"]:
             data = results["result"][0]
+            thumbs = data.get("thumbnails") or [{}]
             return Track(
                 id=data.get("id"),
-                channel_name=data.get("channel", {}).get("name"),
-                duration=data.get("duration"),
+                channel_name=(data.get("channel") or {}).get("name"),
+                duration=data.get("duration") or "00:00",
                 duration_sec=utils.to_seconds(data.get("duration")),
                 message_id=m_id,
-                title=data.get("title")[:25],
-                thumbnail=data.get("thumbnails", [{}])[-1].get("url").split("?")[0],
+                title=(data.get("title") or "Unknown")[:25],
+                thumbnail=((thumbs[-1] or {}).get("url") or "").split("?")[0],
                 url=data.get("link"),
-                view_count=data.get("viewCount", {}).get("short"),
+                view_count=(data.get("viewCount") or {}).get("short"),
                 video=video,
             )
         return None
@@ -223,10 +224,7 @@ class YouTube:
             if not vid or not duration or vid in seen:
                 continue
 
-            try:
-                duration_sec = utils.to_seconds(duration)
-            except ValueError:
-                continue
+            duration_sec = utils.to_seconds(duration)
 
             if not min(30, config.DURATION_LIMIT) <= duration_sec <= config.DURATION_LIMIT:
                 continue
