@@ -21,17 +21,7 @@ class Media:
 
 
 @dataclass
-class Track:
-    id: str
+class Track(Media):
     channel_name: str = None
-    duration: str = "00:00"
-    duration_sec: int = 0
-    title: str = None
-    url: str = None
-    file_path: str = None
-    message_id: int = 0
-    time: int = 0
     thumbnail: str = None
-    user: str = None
     view_count: str = None
-    video: bool = False
