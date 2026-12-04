@@ -146,13 +146,7 @@ class MongoDB:
     async def get_client(self, chat_id: int):
         if chat_id not in self.assistant:
             await self.get_assistant(chat_id)
-
-        num = self.assistant[chat_id]
-        if num > len(userbot.clients):
-            num = await self.set_assistant(chat_id)
-            self.assistant[chat_id] = num
-
-        return userbot.clients[num - 1]
+        return userbot.clients[self.assistant[chat_id] - 1]
 
     # BLACKLIST METHODS
     async def add_blacklist(self, chat_id: int) -> None:
