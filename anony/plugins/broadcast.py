@@ -3,9 +3,8 @@
 # This file is part of AnonXMusic
 
 
-import os
+import io
 import asyncio
-from contextlib import suppress
 
 from pyrogram import errors, filters, types
 
@@ -36,7 +35,7 @@ async def _broadcast(_, message: types.Message):
             users = set(await db.get_users())
 
         chats = list(groups | users)
-        failed = None
+        failed = []
 
         for chat in chats:
             for attempt in range(2):  # one retry after FloodWait
@@ -51,18 +50,13 @@ async def _broadcast(_, message: types.Message):
                 except errors.FloodWait as fw:
                     await asyncio.sleep(fw.value + 10)
                 except Exception as ex:
-                    failed = failed or open("errors.txt", "w")
-                    failed.write(f"{chat} - {ex}\n")
+                    failed.append(f"{chat} - {ex}\n")
                     break
 
     text = message.lang["gcast_end"].format(count, ucount)
     if failed:
-        failed.close()
-        await message.reply_document(
-            document="errors.txt",
-            caption=text,
-        )
-        with suppress(OSError):
-            os.remove("errors.txt")
+        with io.BytesIO("".join(failed).encode()) as f:
+            f.name = "errors.txt"
+            await message.reply_document(document=f, caption=text)
 
     await sent.edit_text(text)
