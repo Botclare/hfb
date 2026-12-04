@@ -232,24 +232,31 @@ class MongoDB:
             upsert=True,
         )
 
-    # COMMAND DELETE
-    async def get_cmd_delete(self, chat_id: int) -> bool:
-        if chat_id not in self.cmd_delete:
+    async def _get_flag(self, chat_id: int, cache: set[int], field: str) -> bool:
+        """Read a cached per-chat boolean setting from chatsdb."""
+        if chat_id not in cache:
             doc = await self.chatsdb.find_one({"_id": chat_id})
-            if doc and doc.get("cmd_delete"):
-                self.cmd_delete.add(chat_id)
-        return chat_id in self.cmd_delete
+            if doc and doc.get(field):
+                cache.add(chat_id)
+        return chat_id in cache
 
-    async def set_cmd_delete(self, chat_id: int, delete: bool = False) -> None:
-        if delete:
-            self.cmd_delete.add(chat_id)
-        else:
-            self.cmd_delete.discard(chat_id)
+    async def _set_flag(
+        self, chat_id: int, cache: set[int], field: str, enabled: bool
+    ) -> None:
+        """Update a cached per-chat boolean setting in memory and chatsdb."""
+        (cache.add if enabled else cache.discard)(chat_id)
         await self.chatsdb.update_one(
             {"_id": chat_id},
-            {"$set": {"cmd_delete": delete}},
+            {"$set": {field: enabled}},
             upsert=True,
         )
+
+    # COMMAND DELETE
+    async def get_cmd_delete(self, chat_id: int) -> bool:
+        return await self._get_flag(chat_id, self.cmd_delete, "cmd_delete")
+
+    async def set_cmd_delete(self, chat_id: int, delete: bool = False) -> None:
+        await self._set_flag(chat_id, self.cmd_delete, "cmd_delete", delete)
 
     # LANGUAGE METHODS
     async def set_lang(self, chat_id: int, lang_code: str):
@@ -286,22 +293,10 @@ class MongoDB:
 
     # PLAY MODE METHODS
     async def get_play_mode(self, chat_id: int) -> bool:
-        if chat_id not in self.admin_play:
-            doc = await self.chatsdb.find_one({"_id": chat_id})
-            if doc and doc.get("admin_play"):
-                self.admin_play.add(chat_id)
-        return chat_id in self.admin_play
+        return await self._get_flag(chat_id, self.admin_play, "admin_play")
 
     async def set_play_mode(self, chat_id: int, remove: bool = False) -> None:
-        if remove:
-            self.admin_play.discard(chat_id)
-        else:
-            self.admin_play.add(chat_id)
-        await self.chatsdb.update_one(
-            {"_id": chat_id},
-            {"$set": {"admin_play": not remove}},
-            upsert=True,
-        )
+        await self._set_flag(chat_id, self.admin_play, "admin_play", not remove)
 
     # SUDO METHODS
     async def add_sudo(self, user_id: int) -> None:
