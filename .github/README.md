@@ -1,59 +1,111 @@
 <div align="center">
 
-<h2>AnonXMusic</h2>
+<h2>YukkiMusic</h2>
 
 <b>Telegram Group Calls Streaming Bot</b><br>
-Supports YouTube, Spotify, Resso, Apple Music, SoundCloud and M3U8 links.
+Supports YouTube links &amp; playlists, Telegram media files, and M3U8 streams.
 
-<a href="https://github.com/AnonymousX1025/AnonXMusic/stargazers">
-    <img src="https://img.shields.io/github/stars/AnonymousX1025/AnonXMusic?color=blueviolet&logo=github&logoColor=black&style=for-the-badge" alt="Stars"/>
-</a>
-<a href="https://github.com/AnonymousX1025/AnonXMusic/network/members">
-    <img src="https://img.shields.io/github/forks/AnonymousX1025/AnonXMusic?color=blueviolet&logo=github&logoColor=black&style=for-the-badge" alt="Forks"/>
-</a>
-<a href="https://github.com/AnonymousX1025/AnonXMusic/blob/master/LICENSE">
+<a href="../LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License"/>
 </a>
 <a href="https://www.python.org/">
     <img src="https://img.shields.io/badge/Written%20in-Python-blue?style=for-the-badge&logo=python" alt="Python"/>
 </a>
-<br>
+<a href="../Dockerfile">
+    <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker"/>
+</a>
+<br><br>
 
-<img src="https://github.com/AnonymousX1025/AnonXMusic/blob/master/.github/anonx.jpg" width="720" height="auto">
+<img src="anonx.jpg" width="720" height="auto" alt="YukkiMusic">
 
-AnonXMusic lets you stream high-quality and low-latency audio and video playback into telegram group video chats.<br>
-Built with Python, Pyrogram, and Py-TgCalls, it’s optimized for reliability and easy deployment on Heroku, VPS, or Docker.
+<p>
+YukkiMusic lets you stream high-quality, low-latency audio and video into Telegram group video chats.<br>
+Built with Python, Pyrogram, and Py-TgCalls, and ready for Docker, VPS, or Heroku deployment.
+</p>
+
 </div>
 
 <hr>
 
 <h2>🔥 Features</h2>
 
-- 🎧 Stream low-latency audio in real time to <b>Telegram group video chats</b>
-- 🌐 Supports multiple platforms like <b>YouTube, Spotify, Apple Music, SoundCloud</b>
-- ⚡ Advanced queue management with auto-play
-- ⚙️ Easy deployment — works on Local, VPS, or Heroku
-- ❤️ Built with Python
+- 🎧 Low-latency audio &amp; video streaming in <b>Telegram group video chats</b>
+- 🌐 Supports <b>YouTube</b> (search, tracks, shorts, playlists), <b>Telegram media</b>, and <b>M3U8</b> links
+- ⚡ Queue management with force-play, loop, seek, and YouTube <b>Autoplay</b>
+- 💾 Optional <b>Telegram channel song cache</b> (`STORAGE_ID` / `SONGS_MONGO_URL`) for faster repeat plays
+- 🎨 Styled inline player controls, per-chat settings, and 14 built-in languages
+- 🐳 Containerized setup with <b>Docker</b> (`python:3.13-slim`, `uv`, `deno`, and `ffmpeg` preconfigured)
+
+<hr>
+
+<h2>🐳 Docker Setup</h2>
+
+<h3>✔️ Prerequisites</h3>
+
+- <a href="https://docs.docker.com/get-docker/">Docker</a> installed on your host
+- Environment variables from <a href="../sample.env">sample.env</a>
+
+```bash
+# 1. Clone the repository
+git clone https://github.com/SenpaiLabs/YukkiMusic && cd YukkiMusic
+
+# 2. Create and edit your .env file
+cp sample.env .env
+# Edit .env with your credentials
+
+# 3. Build the Docker image
+docker build -t yukkimusic .
+
+# 4. Run the container
+docker run -d --name yukkimusic --env-file .env --restart unless-stopped yukkimusic
+```
+
+> 📝 `.dockerignore` excludes local `.env` and `anony/cookies/*.txt` from the image. Set `COOKIES_URL` in `.env` (see [cookies guide](../anony/cookies/README.md)) or mount your cookies folder at runtime with `-v ./anony/cookies:/app/anony/cookies`.
+
+<details>
+    <summary>Useful Docker commands</summary>
+
+```bash
+# Follow live logs
+docker logs -f yukkimusic
+
+# Restart or stop the bot
+docker restart yukkimusic
+docker stop yukkimusic
+
+# Rebuild and restart after pulling updates
+git pull && docker build -t yukkimusic . && docker rm -f yukkimusic && docker run -d --name yukkimusic --env-file .env --restart unless-stopped yukkimusic
+```
+
+</details>
+
 <hr>
 
 <h2>☁️ Manual Deployment</h2>
 
 <h3>✔️ Prerequisites</h3>
 
-- <a href="https://www.python.org">Python 3.11+</a> installed  
-- <a href="https://deno.com/">deno</a> & <a href="https://ffmpeg.org/">ffmpeg</a> installed on your system  
-- Required variables mentioned in <a href="https://github.com/AnonymousX1025/AnonXMusic/blob/master/sample.env">sample.env</a>
+- <a href="https://www.python.org">Python 3.11+</a> installed
+- <a href="https://deno.com/">deno</a> &amp; <a href="https://ffmpeg.org/">ffmpeg</a> available in `PATH`
+- Required variables configured in <a href="../sample.env">sample.env</a>
 
 <details>
     <summary>
-        <h3>Local / VPS Setup</h3>
+        <h3>Linux / macOS (VPS / Local)</h3>
     </summary>
 
-
-<h4>🐧 Linux/macOS</h4>
+<h4>⚡ Quick Interactive Setup (Ubuntu / Debian)</h4>
 
 ```bash
-git clone https://github.com/AnonymousX1025/AnonXMusic && cd AnonXMusic
+git clone https://github.com/SenpaiLabs/YukkiMusic && cd YukkiMusic
+bash setup
+bash start
+```
+
+<h4>🛠️ Manual Setup</h4>
+
+```bash
+git clone https://github.com/SenpaiLabs/YukkiMusic && cd YukkiMusic
 
 # Install uv
 curl -Ls https://astral.sh/uv/install.sh | sh
@@ -62,18 +114,23 @@ export PATH="$HOME/.local/bin:$PATH"
 # Install dependencies
 uv sync --frozen
 
-# Rename and configure environment variables
-mv sample.env .env
+# Create and configure .env
+cp sample.env .env
 # Edit .env with your credentials
 
 # Start the bot
 bash start
 ```
 
-<h4>🪟 Windows (PowerShell)</h4>
+</details>
 
-```bash
-git clone https://github.com/AnonymousX1025/AnonXMusic && cd AnonXMusic
+<details>
+    <summary>
+        <h3>Windows (PowerShell)</h3>
+    </summary>
+
+```powershell
+git clone https://github.com/SenpaiLabs/YukkiMusic; cd YukkiMusic
 
 # Install uv
 irm https://astral.sh/uv/install.ps1 | iex
@@ -81,15 +138,15 @@ irm https://astral.sh/uv/install.ps1 | iex
 # Install dependencies
 uv sync --frozen
 
-# Rename and configure environment variables
-mv sample.env .env
+# Create and configure .env
+Copy-Item sample.env .env
 # Edit .env with your credentials
 
 # Start the bot
 uv run python3 -m anony
-
-> ⭐ or use Git Bash or WSL to run `bash start`.
 ```
+
+> ⭐ Or use Git Bash / WSL to run `bash start`.
 
 </details>
 
@@ -98,52 +155,71 @@ uv run python3 -m anony
         <h3>Deploy to Heroku</h3>
     </summary>
 
-> Click on the button below to deploy on Heroku<br>
-    <a href="https://dashboard.heroku.com/new?template=https://github.com/AnonymousX1025/AnonXMusic">
-        <img src="https://img.shields.io/badge/Deploy%20On%20Heroku-black?style=for-the-badge&logo=heroku"/>
-    </a>
+Click the button below to deploy using `app.json` (container stack):<br><br>
+<a href="https://dashboard.heroku.com/new?template=https://github.com/SenpaiLabs/YukkiMusic">
+    <img src="https://img.shields.io/badge/Deploy%20On%20Heroku-black?style=for-the-badge&logo=heroku" alt="Deploy to Heroku"/>
+</a>
+
 </details>
 
 <hr>
 
 <h2>⚙️ Configuration</h2>
 
-Edit <code>.env</code> (or set variables in your hosting environment):
+Edit `.env` (or pass the variables directly to Docker / your host environment):
+
 <details>
-    <summary>Here's an example of the .env file</summary>
+    <summary>Required &amp; optional .env variables</summary>
 
 ```env
+# Required
 API_ID=123456
 API_HASH=abcdef1234567890
 BOT_TOKEN=123456:ABC-DEF
 OWNER_ID=123456789
 LOGGER_ID=-1001234567890
-MONGO_URL=mongodb+srv://
+MONGO_URL=mongodb+srv://...
 SESSION=BQgfh...AA
+
+# Optional: Telegram channel song cache
+STORAGE_ID=-1001234567890
+SONGS_MONGO_URL=mongodb+srv://...
 ```
 
-> 📝 Check <a href="https://github.com/AnonymousX1025/AnonXMusic/blob/master/config.py">config.py</a> for all available options.
+- `STORAGE_ID`: Private channel ID where the bot caches downloaded songs (bot must be admin; leave empty to disable).
+- `SONGS_MONGO_URL`: Optional separate MongoDB URL for the song cache (`AnonSongCache.song_cache`); defaults to `MONGO_URL`.
+- Check <a href="../config.py">config.py</a> for all additional options (`DURATION_LIMIT`, `QUEUE_LIMIT`, `PLAYLIST_LIMIT`, `COOKIES_URL`, `SESSION2`, `SESSION3`, `THUMB_GEN`, `VIDEO_PLAY`, etc.).
+
 </details>
 
 <hr>
 
 <h2>🧐 Usage</h2>
 
-1. Add the bot to your Telegram group.  
-2. Promote it to <b>admin</b> with invite users permission.  
-3. Use commands in the chat to control playback:
+1. Add the bot to your Telegram supergroup.
+2. Promote it to <b>admin</b> with invite users permission.
+3. Control playback with chat commands:
+
 <details>
     <summary>Commands overview</summary>
-    <pre>
-/play [song name or link] -> Play audio in the videochat
-/vplay [song name or link] -> Play video in the videochat
-/pause -> Pause playback
-/resume -> Resume playback
-/skip -> Skip to next track
-/stop -> Stop playback
-/seek -> Seeks the stream
-/queue -> Show queue
-    </pre>
+
+```text
+/play [query or link]     -> Play audio in video chat (supports reply to media & M3U8)
+/vplay [query or link]    -> Play video in video chat
+/playforce | /vplayforce  -> Force play immediately (admins)
+/pause                    -> Pause playback
+/resume                   -> Resume playback
+/skip | /next             -> Skip to next track
+/stop | /end              -> Stop playback and clear queue
+/seek | /seekback [sec]   -> Seek forward or backward (min 10s)
+/queue | /playing         -> Show current queue
+/loop [1-10 | off]        -> Loop the active track (0 or off to disable)
+/autoplay [on | off]      -> Toggle YouTube autoplay
+/settings | /playmode     -> Manage group play mode, delete & language
+/lang                     -> Change group language
+/ping | /stats            -> Check bot latency and stats
+```
+
 </details>
 
 <hr>
@@ -152,31 +228,31 @@ SESSION=BQgfh...AA
 
 Contributions are welcome!
 
-1. Fork the repository.  
-2. Create your branch: <code>git checkout -b feature/new</code>.  
-4. Commit changes: <code>git commit -m 'New feature'</code>.  
-5. Push: <code>git push origin feature/new</code>
-6. Open a Pull Request.
+1. Fork the repository.
+2. Create your branch: `git checkout -b feature/new`.
+3. Commit changes: `git commit -m "feat: add new feature"`.
+4. Push: `git push origin feature/new`.
+5. Open a Pull Request.
 
 <hr>
 
 <h2>🗒️ License</h2>
 
-This project is licensed under the <b>MIT License</b> — see <a href="https://github.com/AnonymousX1025/AnonXMusic/blob/master/LICENSE">LICENSE</a> for details.
+This project is licensed under the <b>MIT License</b> — see <a href="../LICENSE">LICENSE</a> for details.
 
 <hr>
 
 <h2>🤞 Updates and support</h2>
 
-- <a href="https://fallenx.t.me">Updates channel</a>
-- <a href="https://DevilsHeavenMF.t.me">Support group</a>
+- <a href="https://t.me/Senpai_Updates">Updates channel</a>
+- <a href="https://t.me/THE_DRAGON_SUPPORT">Support group</a>
 
 <hr>
 
 <h2>👀 Acknowledgements</h2>
 
-- Inspired by other open-source Telegram music bots.
-- Thanks to all the <a href="https://github.com/AnonymousX1025/AnonXMusic/graphs/contributors">contributors</a>.
+- Based on <a href="https://github.com/AnonymousX1025/AnonXMusic">AnonXMusic</a> by <a href="https://github.com/AnonymousX1025">@AnonymousX1025</a>.
+- Thanks to all open-source contributors.
 
 <hr>
 

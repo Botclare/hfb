@@ -99,13 +99,15 @@ save_env_vars() {
     pprint "\n\nProcessing your variables..." "cgreen"
     [ -f .env ] && rm .env
     cat >.env <<EOF
-API_ID=$1
-API_HASH=$2
-BOT_TOKEN=$3
-MONGO_URL=$4
-LOGGER_ID=$5
-SESSION=$6
-OWNER_ID=$7
+API_ID=$api_id
+API_HASH=$api_hash
+BOT_TOKEN=$bot_token
+MONGO_URL=$mongo_db
+SONGS_MONGO_URL=$songs_mongo_db
+LOGGER_ID=$logger
+STORAGE_ID=$storage_id
+SESSION=$string_session
+OWNER_ID=$ownid
 EOF
 }
 
@@ -128,7 +130,10 @@ read -rp "OWNER ID: " ownid
 read -rp "MONGO URL: " mongo_db
 read -rp "LOG GROUP ID: " logger
 read -rp "STRING SESSION: " string_session
+read -rp "STORAGE CHANNEL ID (optional, leave empty to disable): " storage_id
+songs_mongo_db=""
+[ -n "$storage_id" ] && read -rp "SONGS MONGO URL (optional, leave empty to use MONGO_URL): " songs_mongo_db
 
-save_env_vars "$api_id" "$api_hash" "$bot_token" "$mongo_db" "$logger" "$string_session" "$ownid"
+save_env_vars
 
 pprint "\nSetup complete! Start the bot using:\n\n  bash start\n\n" "cgreen"
