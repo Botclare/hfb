@@ -22,5 +22,5 @@ async def _pause(_, m: types.Message):
     await anon.pause(m.chat.id)
     await m.reply_text(
         text=m.lang["play_paused"].format(m.from_user.mention),
-        reply_markup=buttons.controls(m.chat.id, autoplay=None if config.THUMB_GEN else await db.get_autoplay(m.chat.id), _lang=m.lang),
+        reply_markup=buttons.controls(m.chat.id, status=m.lang["paused"], autoplay=None if config.THUMB_GEN else await db.get_autoplay(m.chat.id), _lang=m.lang),
     )

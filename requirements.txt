@@ -7,4 +7,5 @@ py-tgcalls~=3.0.1
 py-yt-search~=0.8.2
 pymongo~=4.19.0
 python-dotenv~=1.2.4
+tgcrypto-pyrofork~=1.2.8
 yt-dlp[default]>=2026.11.23

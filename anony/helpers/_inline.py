@@ -29,7 +29,7 @@ class Inline:
         keyboard = []
         if label := status or timer:
             keyboard.append([self.ikb(text=label, callback_data=f"controls status {chat_id}")])
-        if not config.THUMB_GEN and not remove and autoplay is not None:
+        elif not config.THUMB_GEN and not remove and autoplay is not None:
             ap_label = (_lang or {}).get("autoplay_user", "Autoplay")
             keyboard.append([self.ikb(text=f"{ap_label}: {'ON' if autoplay else 'OFF'}", callback_data=f"controls autoplay {chat_id}")])
 

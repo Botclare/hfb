@@ -19,6 +19,12 @@ class MongoDB:
         """
         self.mongo = AsyncMongoClient(config.MONGO_URL, serverSelectionTimeoutMS=12500)
         self.db = self.mongo.Anon
+        # song cache can live in its own MongoDB (SONGS_MONGO_URL); falls back to the main one
+        self.songs_mongo = (
+            AsyncMongoClient(config.SONGS_MONGO_URL, serverSelectionTimeoutMS=12500)
+            if config.STORAGE_ID and config.SONGS_MONGO_URL and config.SONGS_MONGO_URL != config.MONGO_URL else self.mongo
+        )
+        self.songsdb = self.songs_mongo.AnonSongCache.song_cache
 
         self.admin_list = {}
         self.active_calls = {}
@@ -55,6 +61,8 @@ class MongoDB:
         try:
             start = time()
             await self.mongo.admin.command("ping")
+            if self.songs_mongo is not self.mongo:
+                await self.songs_mongo.admin.command("ping")
             logger.info(f"Database connection successful. ({time() - start:.2f}s)")
             await self.load_cache()
         except Exception as e:
@@ -63,6 +71,8 @@ class MongoDB:
     async def close(self) -> None:
         """Close the connection to the database."""
         await self.mongo.close()
+        if self.songs_mongo is not self.mongo:
+            await self.songs_mongo.close()
         logger.info("Database connection closed.")
 
     # CACHE
@@ -314,6 +324,14 @@ class MongoDB:
         if not self.users:
             self.users.extend([user["_id"] async for user in self.usersdb.find()])
         return self.users
+
+    # SONG STORAGE METHODS (same format as the existing AnonSongCache.song_cache data)
+    async def get_song(self, video_id: str, kind: str) -> dict | None:
+        doc = await self.songsdb.find_one({"_id": video_id}, {kind: 1})
+        return doc.get(kind) if doc else None
+
+    async def save_song(self, video_id: str, kind: str, data: dict) -> None:
+        await self.songsdb.update_one({"_id": video_id}, {"$set": {kind: data}}, upsert=True)
 
 
     async def migrate_coll(self) -> None:
