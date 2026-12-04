@@ -52,10 +52,6 @@ class Userbot:
         client.username = client.me.username
         client.mention = client.me.mention
         self.clients.append(client)
-        try:
-            await client.join_chat("fallenx")
-        except Exception:
-            pass
         logger.info(f"Assistant {num} started as @{client.username}")
 
     async def boot(self):
