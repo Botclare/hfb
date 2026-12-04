@@ -9,13 +9,15 @@ import yt_dlp
 import random
 import asyncio
 import aiohttp
+from contextlib import suppress
+from html import escape
 from pathlib import Path
 
 from py_yt import Playlist, VideosSearch
 from py_yt.core.componenthandler import get_value
 from py_yt.core.recommendations import RelatedVideosCore
 
-from anony import config, logger
+from anony import app, config, db, logger
 from anony.helpers import Track, utils
 
 
@@ -37,6 +39,7 @@ class YouTube:
         self.cookie_dir = "anony/cookies"
         self.warned = False
         self.downloads: dict[str, asyncio.Task] = {}
+        self.uploads: set[asyncio.Task] = set()
         self.regex = re.compile(
             r"(https?://)?(www\.|m\.|music\.)?"
             r"(youtube\.com/(watch\?v=|shorts/|playlist\?list=)|youtu\.be/)"
@@ -246,6 +249,47 @@ class YouTube:
             )
         return tracks
 
+    async def _from_tg(self, video_id: str, kind: str) -> str | None:
+        """Get a song from the storage channel if it was saved before (old entries included)."""
+        # ffmpeg detects the real format from the file; the extension only lets cached_path() find it later
+        name = f"downloads/{video_id}.{'mp4' if kind == 'video' else 'webm'}"
+        try:
+            if not (song := await db.get_song(video_id, kind)):
+                return None
+            if file_id := song.get("file_id"):
+                with suppress(Exception):
+                    if path := await app.download_media(file_id, file_name=name):
+                        return path
+            # a file_id only works for the bot that uploaded it; any admin bot can re-fetch by msg_id
+            if msg_id := song.get("msg_id"):
+                msg = await app.get_messages(config.STORAGE_ID, msg_id)
+                if msg and msg.media:
+                    return await msg.download(file_name=name)
+            return None
+        except Exception as ex:
+            logger.warning("Storage fetch failed for %s (%s): %s", video_id, kind, ex)
+            return None
+
+    async def _to_tg(self, video_id: str, kind: str, path: str, info: dict) -> None:
+        """Upload a fresh YouTube download to the storage channel and save it in the song_cache format."""
+        # shortcut: bots can post ~20 msgs/min to one channel; above that some songs skip caching this time
+        try:
+            msg = await app.send_document(
+                config.STORAGE_ID, path,
+                caption=escape(info.get("title") or video_id),
+                force_document=True,
+                disable_notification=True,
+            )
+            await db.save_song(video_id, kind, {
+                "duration": info.get("duration_string"),
+                "duration_sec": info.get("duration"),
+                "file_id": msg.document.file_id,
+                "msg_id": msg.id,
+                "title": info.get("title"),
+            })
+        except Exception as ex:
+            logger.warning("Storage upload failed for %s (%s): %s", video_id, kind, ex)
+
     def cached_path(self, video_id: str, video: bool = False) -> str | None:
         exts = ("mp4",) if video else ("webm", "m4a", "opus")
         return next(
@@ -293,7 +337,7 @@ class YouTube:
                     path = Path(ydl.prepare_filename(info))
                     if video:
                         path = path.with_suffix(".mp4")
-                    return str(path) if path.exists() else None
+                    return (str(path), info) if path.exists() else None
                 except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError):
                     return None
                 except Exception as ex:
@@ -301,11 +345,27 @@ class YouTube:
                     return None
 
         key = f"{video_id}_{video}"
+        kind = "video" if video else "audio"
+
+        async def _fetch() -> str | None:
+            if config.STORAGE_ID:
+                with suppress(TimeoutError):
+                    if path := await asyncio.wait_for(self._from_tg(video_id, kind), timeout=15):
+                        return path
+            if not (result := await asyncio.to_thread(_download)):
+                return None
+            path, info = result
+            if config.STORAGE_ID:
+                up = asyncio.create_task(self._to_tg(video_id, kind, path, info))
+                self.uploads.add(up)  # keep a reference so the task isn't garbage-collected
+                up.add_done_callback(self.uploads.discard)
+            return path
+
         if not (task := self.downloads.get(key)):
-            task = self.downloads[key] = asyncio.create_task(asyncio.to_thread(_download))
+            task = self.downloads[key] = asyncio.create_task(_fetch())
             task.add_done_callback(lambda _: self.downloads.pop(key, None))
         try:
-            return await asyncio.wait_for(asyncio.shield(task), timeout=60)
+            return await asyncio.wait_for(asyncio.shield(task), timeout=75 if config.STORAGE_ID else 60)
         except TimeoutError:
             logger.warning("Download timed out for %s", video_id)
             return None
