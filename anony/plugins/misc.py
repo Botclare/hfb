@@ -35,8 +35,6 @@ async def auto_leave():
                         continue
                     await ub.leave_chat(chat)
                     await asyncio.sleep(12)
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 continue
 
@@ -96,8 +94,6 @@ async def update_timer(length=10, sleep=12):
                         chat_id=chat_id, timer=timer, remove=remove
                     ),
                 )
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 pass
 
