@@ -3,7 +3,7 @@
 # This file is part of AnonXMusic
 
 
-from pyrogram import types
+from pyrogram import enums, types
 
 from anony import app, config, lang
 from anony.core.lang import lang_codes
@@ -13,6 +13,7 @@ class Inline:
     def __init__(self):
         self.ikm = types.InlineKeyboardMarkup
         self.ikb = types.InlineKeyboardButton
+        self.bs = enums.ButtonStyle
 
     def cancel_dl(self, text) -> types.InlineKeyboardMarkup:
         return self.ikm([[self.ikb(text=text, callback_data=f"cancel_dl")]])
@@ -28,7 +29,7 @@ class Inline:
     ) -> types.InlineKeyboardMarkup:
         keyboard = []
         if label := status or timer:
-            keyboard.append([self.ikb(text=label, callback_data=f"controls status {chat_id}")])
+            keyboard.append([self.ikb(text=label, callback_data=f"controls status {chat_id}", style=self.bs.DANGER if status else self.bs.DEFAULT)])
         elif not config.THUMB_GEN and not remove and autoplay is not None:
             ap_label = (_lang or {}).get("autoplay_user", "Autoplay")
             keyboard.append([self.ikb(text=f"{ap_label}: {'ON' if autoplay else 'OFF'}", callback_data=f"controls autoplay {chat_id}")])
@@ -36,11 +37,8 @@ class Inline:
         if not remove:
             keyboard.append(
                 [
-                    self.ikb(text="▷", callback_data=f"controls resume {chat_id}"),
-                    self.ikb(text="II", callback_data=f"controls pause {chat_id}"),
-                    self.ikb(text="⥁", callback_data=f"controls replay {chat_id}"),
-                    self.ikb(text="‣‣I", callback_data=f"controls skip {chat_id}"),
-                    self.ikb(text="▢", callback_data=f"controls stop {chat_id}"),
+                    self.ikb(text=t, callback_data=f"controls {act} {chat_id}", style=self.bs.PRIMARY)
+                    for t, act in (("▷", "resume"), ("II", "pause"), ("⥁", "replay"), ("‣‣I", "skip"), ("▢", "stop"))
                 ]
             )
         return self.ikm(keyboard)
@@ -51,8 +49,8 @@ class Inline:
         if back:
             rows = [
                 [
-                    self.ikb(text=_lang["back"], callback_data="help back"),
-                    self.ikb(text=_lang["close"], callback_data="help close"),
+                    self.ikb(text=_lang["back"], callback_data="help back", style=self.bs.PRIMARY),
+                    self.ikb(text=_lang["close"], callback_data="help close", style=self.bs.DANGER),
                 ]
             ]
         else:
@@ -72,6 +70,7 @@ class Inline:
             self.ikb(
                 text=f"{name} ({code}) {'✔️' if code == _lang else ''}",
                 callback_data=f"lang_change {code}",
+                style=self.bs.PRIMARY if code == _lang else self.bs.DEFAULT,
             )
             for code, name in langs.items()
         ]
@@ -105,31 +104,24 @@ class Inline:
     def settings_markup(
         self, lang: dict, admin_only: bool, cmd_delete: bool, language: str
     ) -> types.InlineKeyboardMarkup:
-        return self.ikm(
+        rows = [
             [
-                [
-                    self.ikb(
-                        text=lang["play_mode"] + " ➜",
-                        callback_data="settings",
-                    ),
-                    self.ikb(text=admin_only, callback_data="settings play"),
-                ],
-                [
-                    self.ikb(
-                        text=lang["cmd_delete"] + " ➜",
-                        callback_data="settings",
-                    ),
-                    self.ikb(text=cmd_delete, callback_data="settings delete"),
-                ],
-                [
-                    self.ikb(
-                        text=lang["language"] + " ➜",
-                        callback_data="settings",
-                    ),
-                    self.ikb(text=lang_codes.get(language, language), callback_data="language"),
-                ],
+                self.ikb(text=lang[key] + " ➜", callback_data="settings"),
+                self.ikb(
+                    text=val,
+                    callback_data=f"settings {cb}",
+                    style=self.bs.PRIMARY if val else self.bs.DANGER,
+                ),
+            ]
+            for key, val, cb in (("play_mode", admin_only, "play"), ("cmd_delete", cmd_delete, "delete"))
+        ]
+        rows.append(
+            [
+                self.ikb(text=lang["language"] + " ➜", callback_data="settings"),
+                self.ikb(text=lang_codes.get(language, language), callback_data="language"),
             ]
         )
+        return self.ikm(rows)
 
     def start_key(
         self, lang: dict, private: bool = False
@@ -139,6 +131,7 @@ class Inline:
                 self.ikb(
                     text=lang["add_me"],
                     url=f"https://t.me/{app.username}?startgroup=true",
+                    style=self.bs.PRIMARY,
                 )
             ],
             [self.ikb(text=lang["help"], callback_data="help")],
@@ -153,6 +146,7 @@ class Inline:
                     self.ikb(
                         text=lang["source"],
                         url="https://github.com/AnonymousX1025/AnonXMusic",
+                        style=self.bs.DANGER,
                     )
                 ]
             ]
