@@ -6,6 +6,7 @@
 import time
 import asyncio
 import logging
+from contextlib import suppress
 from logging.handlers import RotatingFileHandler
 
 logging.basicConfig(
@@ -66,10 +67,8 @@ async def stop() -> None:
     logger.info("Stopping...")
     for task in tasks:
         task.cancel()
-        try:
+        with suppress(asyncio.CancelledError):
             await task
-        except asyncio.exceptions.CancelledError:
-            pass
 
     # leave every voice chat first, else assistants stay stuck in VC after restart
     try:

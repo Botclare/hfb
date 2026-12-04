@@ -5,6 +5,7 @@
 
 import time
 import asyncio
+from contextlib import suppress
 
 from pyrogram import enums, errors, filters, types
 
@@ -116,7 +117,7 @@ async def vc_watcher(sleep=15):
                 if len(participants) < 2 and media.time > 30:
                     _lang = await lang.get_lang(chat_id)
                     await anon.stop(chat_id)
-                    try:
+                    with suppress(errors.MessageIdInvalid):
                         sent = await app.edit_message_reply_markup(
                             chat_id=chat_id,
                             message_id=media.message_id,
@@ -125,8 +126,6 @@ async def vc_watcher(sleep=15):
                             ),
                         )
                         await sent.reply_text(_lang["auto_left"])
-                    except errors.MessageIdInvalid:
-                        pass
             except Exception:
                 continue
 

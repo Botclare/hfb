@@ -4,6 +4,7 @@
 
 
 import asyncio
+from contextlib import suppress
 
 from pyrogram import enums, errors, types
 
@@ -113,10 +114,8 @@ def checkUB(play):
                 await umm.delete()
 
         if await db.get_cmd_delete(chat_id):
-            try:
+            with suppress(Exception):
                 await m.delete()
-            except Exception:
-                pass
 
         return await play(_, m, force, m3u8, video, url)
 
