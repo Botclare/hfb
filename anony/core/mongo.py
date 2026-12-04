@@ -146,13 +146,7 @@ class MongoDB:
     async def get_client(self, chat_id: int):
         if chat_id not in self.assistant:
             await self.get_assistant(chat_id)
-
-        num = self.assistant[chat_id]
-        if num > len(userbot.clients):
-            num = await self.set_assistant(chat_id)
-            self.assistant[chat_id] = num
-
-        return userbot.clients[num - 1]
+        return userbot.clients[self.assistant[chat_id] - 1]
 
     # BLACKLIST METHODS
     async def add_blacklist(self, chat_id: int) -> None:
@@ -199,12 +193,6 @@ class MongoDB:
             self.chats.append(chat_id)
             await self.chatsdb.insert_one({"_id": chat_id})
 
-    async def rm_chat(self, chat_id: int) -> None:
-        self.autoplay.pop(chat_id, None)
-        if await self.is_chat(chat_id):
-            self.chats.remove(chat_id)
-            await self.chatsdb.delete_one({"_id": chat_id})
-
     async def get_chats(self) -> list:
         if not self.chats:
             self.chats.extend([chat["_id"] async for chat in self.chatsdb.find()])
@@ -232,24 +220,31 @@ class MongoDB:
             upsert=True,
         )
 
-    # COMMAND DELETE
-    async def get_cmd_delete(self, chat_id: int) -> bool:
-        if chat_id not in self.cmd_delete:
+    async def _get_flag(self, chat_id: int, cache: set[int], field: str) -> bool:
+        """Read a cached per-chat boolean setting from chatsdb."""
+        if chat_id not in cache:
             doc = await self.chatsdb.find_one({"_id": chat_id})
-            if doc and doc.get("cmd_delete"):
-                self.cmd_delete.add(chat_id)
-        return chat_id in self.cmd_delete
+            if doc and doc.get(field):
+                cache.add(chat_id)
+        return chat_id in cache
 
-    async def set_cmd_delete(self, chat_id: int, delete: bool = False) -> None:
-        if delete:
-            self.cmd_delete.add(chat_id)
-        else:
-            self.cmd_delete.discard(chat_id)
+    async def _set_flag(
+        self, chat_id: int, cache: set[int], field: str, enabled: bool
+    ) -> None:
+        """Update a cached per-chat boolean setting in memory and chatsdb."""
+        (cache.add if enabled else cache.discard)(chat_id)
         await self.chatsdb.update_one(
             {"_id": chat_id},
-            {"$set": {"cmd_delete": delete}},
+            {"$set": {field: enabled}},
             upsert=True,
         )
+
+    # COMMAND DELETE
+    async def get_cmd_delete(self, chat_id: int) -> bool:
+        return await self._get_flag(chat_id, self.cmd_delete, "cmd_delete")
+
+    async def set_cmd_delete(self, chat_id: int, delete: bool = False) -> None:
+        await self._set_flag(chat_id, self.cmd_delete, "cmd_delete", delete)
 
     # LANGUAGE METHODS
     async def set_lang(self, chat_id: int, lang_code: str):
@@ -286,22 +281,10 @@ class MongoDB:
 
     # PLAY MODE METHODS
     async def get_play_mode(self, chat_id: int) -> bool:
-        if chat_id not in self.admin_play:
-            doc = await self.chatsdb.find_one({"_id": chat_id})
-            if doc and doc.get("admin_play"):
-                self.admin_play.add(chat_id)
-        return chat_id in self.admin_play
+        return await self._get_flag(chat_id, self.admin_play, "admin_play")
 
     async def set_play_mode(self, chat_id: int, remove: bool = False) -> None:
-        if remove:
-            self.admin_play.discard(chat_id)
-        else:
-            self.admin_play.add(chat_id)
-        await self.chatsdb.update_one(
-            {"_id": chat_id},
-            {"$set": {"admin_play": not remove}},
-            upsert=True,
-        )
+        await self._set_flag(chat_id, self.admin_play, "admin_play", not remove)
 
     # SUDO METHODS
     async def add_sudo(self, user_id: int) -> None:
@@ -326,11 +309,6 @@ class MongoDB:
         if not await self.is_user(user_id):
             self.users.append(user_id)
             await self.usersdb.insert_one({"_id": user_id})
-
-    async def rm_user(self, user_id: int) -> None:
-        if await self.is_user(user_id):
-            self.users.remove(user_id)
-            await self.usersdb.delete_one({"_id": user_id})
 
     async def get_users(self) -> list:
         if not self.users:

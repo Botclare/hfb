@@ -5,6 +5,7 @@
 
 import time
 import asyncio
+from contextlib import suppress
 
 from pyrogram import enums, errors, filters, types
 
@@ -28,14 +29,12 @@ async def auto_leave():
                                 enums.ChatType.GROUP, enums.ChatType.SUPERGROUP,
                             ]][-20:]
                 for chat in chats:
-                    if chat in [app.logger, -1001686672798, -1001549206010]:
+                    if chat == app.logger:
                         continue
                     if chat in db.active_calls:
                         continue
                     await ub.leave_chat(chat)
                     await asyncio.sleep(12)
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 continue
 
@@ -95,8 +94,6 @@ async def update_timer(length=10, sleep=12):
                         chat_id=chat_id, timer=timer, remove=remove
                     ),
                 )
-            except asyncio.CancelledError:
-                raise
             except Exception:
                 pass
 
@@ -116,7 +113,7 @@ async def vc_watcher(sleep=15):
                 if len(participants) < 2 and media.time > 30:
                     _lang = await lang.get_lang(chat_id)
                     await anon.stop(chat_id)
-                    try:
+                    with suppress(errors.MessageIdInvalid):
                         sent = await app.edit_message_reply_markup(
                             chat_id=chat_id,
                             message_id=media.message_id,
@@ -125,8 +122,6 @@ async def vc_watcher(sleep=15):
                             ),
                         )
                         await sent.reply_text(_lang["auto_left"])
-                    except errors.MessageIdInvalid:
-                        pass
             except Exception:
                 continue
 
