@@ -15,6 +15,8 @@ from pathlib import Path
 
 from py_yt import Playlist, VideosSearch
 from py_yt.core.componenthandler import get_value
+from py_yt.core.constants import ResultMode
+from py_yt.core.playlist import PlaylistCore
 from py_yt.core.recommendations import RelatedVideosCore
 
 from anony import app, config, db, logger
@@ -204,48 +206,65 @@ class YouTube:
     async def related(
         self, video_id: str, exclude: set[str], video: bool = False
     ) -> list[Track]:
-        try:
+        seen = {video_id, *exclude}
+
+        def _collect(entries: object) -> list[Track]:
+            tracks = []
+            for data in entries if isinstance(entries, list) else ():
+                if not isinstance(data, dict) or data.get("type") not in (None, "video"):
+                    continue
+
+                vid = data.get("id")
+                duration = data.get("duration")
+                if not vid or not duration or vid in seen:
+                    continue
+
+                duration_sec = utils.to_seconds(duration)
+                if not min(30, config.DURATION_LIMIT) <= duration_sec <= config.DURATION_LIMIT:
+                    continue
+
+                seen.add(vid)
+                thumbs = data.get("thumbnails") or [{}]
+                thumb_url = ((thumbs[-1] or {}).get("url") or "").split("?")[0]
+                tracks.append(
+                    Track(
+                        id=vid,
+                        channel_name=(data.get("channel") or {}).get("name") or "",
+                        duration=duration,
+                        duration_sec=duration_sec,
+                        title=(data.get("title") or "Unknown")[:25],
+                        thumbnail=thumb_url,
+                        url=data.get("link") or (self.base + vid),
+                        view_count=(data.get("viewCount") or {}).get("short") or "",
+                        video=video,
+                    )
+                )
+                if len(tracks) == 10:
+                    break
+            return tracks
+
+        mix = PlaylistCore(
+            f"{self.base}{video_id}&list=RD{video_id}", "getVideos", ResultMode.dict, 10.0
+        )
+        with suppress(Exception):
+            await mix.create()
+            if isinstance(mix.playlistComponent, dict) and (
+                tracks := _collect(mix.playlistComponent.get("videos"))
+            ):
+                return tracks
+
+        with suppress(Exception):
+            if tracks := _collect(self._parse_lockups(mix.responseSource)):
+                return tracks
+
+        with suppress(Exception):
             core = RelatedVideosCore(self.base + video_id, limit=20)
             results = await core.next()
-        except Exception:
-            return []
-
-        seen = {video_id, *exclude}
-        tracks = []
-        entries = (results or {}).get("result") or self._parse_lockups(
-            getattr(core, "responseSource", None)
-        )
-        for data in entries:
-            if not isinstance(data, dict) or data.get("type") != "video":
-                continue
-
-            vid = data.get("id")
-            duration = data.get("duration")
-            if not vid or not duration or vid in seen:
-                continue
-
-            duration_sec = utils.to_seconds(duration)
-
-            if not min(30, config.DURATION_LIMIT) <= duration_sec <= config.DURATION_LIMIT:
-                continue
-
-            seen.add(vid)
-            thumbs = data.get("thumbnails") or [{}]
-            thumb_url = ((thumbs[-1] or {}).get("url") or "").split("?")[0]
-            tracks.append(
-                Track(
-                    id=vid,
-                    channel_name=(data.get("channel") or {}).get("name") or "",
-                    duration=duration,
-                    duration_sec=duration_sec,
-                    title=(data.get("title") or "Unknown")[:25],
-                    thumbnail=thumb_url,
-                    url=data.get("link") or (self.base + vid),
-                    view_count=(data.get("viewCount") or {}).get("short"),
-                    video=video,
-                )
+            entries = (results or {}).get("result") or self._parse_lockups(
+                getattr(core, "responseSource", None)
             )
-        return tracks
+            return _collect(entries)
+        return []
 
     async def _from_tg(self, video_id: str, kind: str) -> str | None:
         """Get a song from the storage channel if it was saved before (old entries included)."""
